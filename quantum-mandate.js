@@ -1306,74 +1306,9 @@ function setNum(el, value) {
   requestAnimationFrame(step);
 }
 
-// ------------------------------------------------------------ vignettes
-// Eight reusable, recolourable motion graphics (plus one for the shutdown epilogue).
-// Animated elements carry class "a"; with reduced motion they only fade.
-function vignette(cat, color) {
-  const c = color || '#5cc8e0';
-  const open = '<svg class="vg vg-' + cat + '" viewBox="0 0 160 90" style="--c:' + c + '" aria-hidden="true" focusable="false">' +
-    '<rect width="160" height="90" class="vg-bg"/>';
-  let body = '';
-  if (cat === 'heat') {
-    body = '<g class="a vg-rays">' + [0, 45, 90, 135, 180, 225, 270, 315].map(r =>
-      '<rect x="108" y="6" width="4" height="9" rx="2" transform="rotate(' + r + ' 110 30)"/>').join('') + '</g>' +
-      '<circle class="a vg-sun" cx="110" cy="30" r="13"/>' +
-      '<rect y="62" width="160" height="28" class="vg-ground"/>' +
-      '<path class="a vg-crack k1" d="M30 64 l7 8 l-5 6 l8 10"/>' +
-      '<path class="a vg-crack k2" d="M78 64 l-6 9 l7 5 l-4 10"/>' +
-      '<path class="a vg-crack k3" d="M124 64 l5 7 l-6 7 l4 10"/>' +
-      '<path class="a vg-haze h1" d="M16 56 q5 -5 10 0 t10 0 t10 0"/>' +
-      '<path class="a vg-haze h2" d="M60 54 q5 -5 10 0 t10 0 t10 0"/>';
-  } else if (cat === 'storm') {
-    body = '<g class="a vg-spin"><path class="vg-spiral" d="M80 34 m-4 0 a4 4 0 1 1 8 0 a9 9 0 1 1 -18 0 a15 15 0 1 1 30 0 a22 22 0 1 1 -44 0"/></g>' +
-      [18, 38, 58, 98, 118, 138].map((x, i) => '<rect class="a vg-rain r' + (i % 3) + '" x="' + x + '" y="4" width="2.5" height="12" rx="1.2"/>').join('') +
-      '<g class="a vg-wave"><path d="M-40 74 q10 -8 20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 V90 H-40 Z"/></g>';
-  } else if (cat === 'outbreak') {
-    const dirs = [[40, -20], [44, 6], [30, 26], [0, 32], [-30, 26], [-44, 6], [-40, -20], [-18, -32], [18, -32], [52, -6], [-52, -6], [8, 36]];
-    body = '<circle class="a vg-core" cx="80" cy="45" r="9"/>' +
-      dirs.map((d, i) => '<circle class="a vg-p" cx="80" cy="45" r="3.2" style="--dx:' + d[0] + 'px;--dy:' + d[1] + 'px;animation-delay:' + (i * 0.22).toFixed(2) + 's"/>').join('') +
-      '<circle class="vg-ring" cx="80" cy="45" r="30"/>';
-  } else if (cat === 'conflict') {
-    body = '<path class="vg-line" d="M80 0 V90"/>' +
-      '<rect class="vg-pole" x="44" y="18" width="3" height="60"/><rect class="vg-pole" x="113" y="18" width="3" height="60"/>' +
-      '<rect class="a vg-flag f1" x="47" y="20" width="26" height="16"/>' +
-      '<rect class="a vg-flag f2" x="116" y="20" width="26" height="16"/>' +
-      '<rect class="a vg-flag f3" x="47" y="20" width="26" height="16"/>' +
-      '<rect class="a vg-flag f4" x="116" y="20" width="26" height="16"/>' +
-      '<rect y="78" width="160" height="12" class="vg-ground"/>';
-  } else if (cat === 'crowd') {
-    body = [14, 34, 54, 74, 94, 114, 134].map((x, i) => {
-      const sign = i % 2 === 0 ? '<rect class="vg-stick" x="' + (x + 9) + '" y="24" width="2" height="22"/><rect class="vg-sign" x="' + (x + 1) + '" y="16" width="18" height="11" rx="1.5"/>' : '';
-      return '<g class="a vg-person" style="animation-delay:' + (i * 0.17).toFixed(2) + 's">' + sign +
-        '<circle class="vg-head" cx="' + (x + 6) + '" cy="50" r="6"/><rect class="vg-body" x="' + (x - 1) + '" y="58" width="14" height="24" rx="6"/></g>';
-    }).join('') + '<rect y="82" width="160" height="8" class="vg-ground"/>';
-  } else if (cat === 'market') {
-    body = [20, 42, 64, 86, 108, 130].map((x, i) => '<rect class="a vg-bar b' + i + '" x="' + x + '" y="20" width="14" height="60" rx="2"/>').join('') +
-      '<path class="vg-axis" d="M12 80 H150"/>';
-  } else if (cat === 'signal') {
-    body = '<path class="vg-mast" d="M80 40 L70 84 H90 Z"/><circle class="vg-tip" cx="80" cy="38" r="5"/>' +
-      [0, 1, 2].map(i => '<circle class="a vg-wavec w' + i + '" cx="80" cy="38" r="16"/>').join('');
-  } else if (cat === 'orbit') {
-    body = '<circle class="a vg-nucleus" cx="80" cy="45" r="8"/>' +
-      [0, 60, 120].map((r, i) => '<g transform="rotate(' + r + ' 80 45)"><g class="a vg-orb o' + i + '">' +
-        '<ellipse class="vg-ellipse" cx="80" cy="45" rx="44" ry="14"/><circle class="vg-dot" cx="124" cy="45" r="3.5"/></g></g>').join('');
-  } else if (cat === 'off') {
-    body = '<circle class="a vg-offring" cx="80" cy="45" r="24"/>' +
-      '<path class="vg-power" d="M80 26 V46 M68 33 a17 17 0 1 0 24 0"/>' +
-      [10, 30, 50, 70].map((y, i) => '<rect class="a vg-scan s' + i + '" x="0" y="' + y + '" width="160" height="2"/>').join('');
-  }
-  return open + body + '</svg>';
-}
-
-function titleArt() {
-  const tiles = REGIONS.map((r, i) =>
-    '<rect class="a ta-tile" x="' + (14 + r.x * 16) + '" y="' + (10 + r.y * 16) + '" width="13" height="13" rx="3" style="animation-delay:' + ((i * 0.37) % 4).toFixed(2) + 's"/>').join('');
-  return '<svg class="vg vg-title" viewBox="0 0 172 96" aria-hidden="true" focusable="false" style="--c:#5cc8e0">' + tiles +
-    '<g class="a ta-orbit"><ellipse cx="86" cy="50" rx="74" ry="40" class="ta-ellipse"/><circle cx="160" cy="50" r="3"/></g></svg>';
-}
-
-// Generated art is optional: only ids listed in assets/img/art-manifest.js are requested;
-// everything else keeps its motion-graphic vignette. An image that fails to load is dropped.
+// ------------------------------------------------------------ art
+// Every event, epilogue and the title have a generated image (assets/img, listed in
+// art-manifest.js). Until it loads the frame stays dark; an image that fails is dropped.
 function withArt(container, id) {
   const list = (typeof window !== 'undefined' && window.QM_ART) || [];
   if (list.indexOf(id) < 0) return;
@@ -1385,8 +1320,8 @@ function withArt(container, id) {
   container.appendChild(img);
 }
 
-function artBlock(id, cat, color) {
-  return '<div class="art" data-art-id="' + id + '">' + vignette(cat, color) + '</div>';
+function artBlock(id) {
+  return '<div class="art" data-art-id="' + id + '"></div>';
 }
 
 function hydrateArt(root) {
@@ -1424,7 +1359,7 @@ function renderTitle() {
   $('#version').textContent = 'v' + VERSION;
   const art = $('#title-art');
   if (!art.firstChild) {
-    art.innerHTML = '<div class="art" data-art-id="title">' + titleArt() + '</div>';
+    art.innerHTML = artBlock('title');
     hydrateArt(art);
   }
 }
@@ -2212,7 +2147,7 @@ function renderCard() {
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
     body.innerHTML =
-      artBlock('event-' + def.id, def.cat, def.color) +
+      artBlock('event-' + def.id) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
       '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
       (ev ? '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>' +
@@ -2254,7 +2189,7 @@ function renderEnd() {
   el.innerHTML =
     '<div class="end-wrap">' +
     '<p class="eyebrow-small">' + esc(t(e.reason === 'shutdown' ? 'end.titleShutdown' : 'end.title')) + ' · ' + esc(fmtDate(e.day)) + '</p>' +
-    artBlock('epilogue-' + ep.id, ep.cat, ep.color) +
+    artBlock('epilogue-' + ep.id) +
     '<h1 class="end-title">' + esc(tx(ep.name)) + '</h1>' +
     '<p class="end-text">' + esc(tx(ep.text)) + '</p>' +
     '<h3>' + esc(t('end.objectives')) + '</h3><div class="bars end-bars">' +

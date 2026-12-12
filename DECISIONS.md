@@ -68,3 +68,7 @@ Scelte che la spec non copre, o che la interpretano. Ogni numero citato vive in 
 - La probabilità al giorno è `techChance` per la somma dei pesi delle coppie ancora possibili, e ogni regione pesa per il quadrato della media di salute, felicità e pace (raddoppiato da un polo di ricerca). Tarata con le partite simulate: con un buon governo circa una ogni due anni sull'intero mandato, lasciando correre tre o quattro. È un premio, non una leva: non cambia gli esiti delle strategie.
 - Si annunciano con un avviso azzurro che resta 6,5 secondi e la regione che pulsa; restano nel filtro «Da guardare»; il pannello Mondo le elenca con regione, data ed effetto.
 - Non c'entra con l'evento «Scoperta scientifica», che resta un'opportunità sanitaria da cogliere.
+
+## Via le vignette animate (12/12, chiesto dall'utente)
+
+- Con tutte le 36 immagini pronte, le vignette in SVG animato (otto categorie più quella del titolo e dello spegnimento) sono state tolte da JS e CSS. Ogni cornice resta scura finché l'immagine non arriva, poi questa entra in dissolvenza. Restano il lento zoom sulle immagini e le animazioni dell'interfaccia (mappa, avvisi, schede). I campi `cat` degli eventi non servono più a niente ma restano nei dati.
