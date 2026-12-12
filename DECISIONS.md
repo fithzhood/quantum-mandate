@@ -43,7 +43,7 @@ Scelte che la spec non copre, o che la interpretano. Ogni numero citato vive in 
 ## Immagini
 - **Manifesto `assets/img/art-manifest.js`**: il gioco chiede solo le immagini elencate lì, così una figura mancante non produce mai un errore di caricamento in console (anche da file://). Lo rigenera `node tools/generate-images.mjs --manifest`.
 - **Modello API:** `gemini-3.1-flash-image`, sovrascrivibile con `GEMINI_IMAGE_MODEL`. La chiave si legge solo da `GEMINI_API_KEY`.
-- **Le 26 immagini presenti sono state generate con Gemini dal browser** (stesso prefisso di stile di `image-prompts.json`), perché la chiave non era impostata. Gli originali sono in `tools/art-src/`. Le 10 mancanti (epilogue-noise e gli eventi invasion, breadRiot, flood, wildfire, bankRun, gridCollapse, globalHeat, marketCrash, fusion; Gemini ha esaurito il limite giornaliero) usano il ripiego animato; si completano con `node tools/generate-images.mjs` quando c'è la chiave, o di nuovo dal browser.
+- **Tutte le 36 immagini sono state generate con Gemini dal browser** (stesso prefisso di stile di `image-prompts.json`, una chat nuova per ogni immagine), perché la chiave non era impostata: 26 il 12/12 di giorno, le ultime 10 la sera dello stesso giorno, dopo l'azzeramento del limite. Gli originali sono in `tools/art-src/`. Per rifarne una basta `node tools/generate-images.mjs` con la chiave, o di nuovo il browser.
 
 ## Mappa e leggibilità (12/12, chiesto dall'utente)
 
