@@ -269,6 +269,9 @@ body[data-tab="world"] .pane-region { display: none; }
 .toast { background: #22323e; color: var(--text); padding: 10px 14px; border-radius: 10px; font-size: .9rem; animation: toastIn .3s ease; box-shadow: 0 8px 20px rgba(0, 0, 0, .4); }
 .toast.out { opacity: 0; transition: opacity .4s; }
 .toast.bad { background: #3a2023; color: #ffd9d4; font-weight: 600; }
+.toast.tech { background: #1c3340; color: #d6f0ff; font-weight: 600; }
+.techs ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.techs li { line-height: 1.35; }
 .feed-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .feed-filter { display: flex; gap: 4px; }
 .ff { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: .8rem; cursor: pointer; }

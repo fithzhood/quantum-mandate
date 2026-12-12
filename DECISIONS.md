@@ -60,3 +60,11 @@ Scelte che la spec non copre, o che la interpretano. Ogni numero citato vive in 
 - Un data center collegato non rende più veloce il calcolo: alza di 50 il tetto di quanto se ne può accumulare (`computeBase` 200 + `dcCap` 50 per data center). La produzione resta `baseRegen` 4,2 al giorno, ridotta dalla quota di mondo scollegata, più i poli di ricerca. Con i 4 data center di partenza tetto 400 e produzione identica a prima, così le partite simulate finiscono come prima.
 - In alto il calcolo si legge «disponibile/tetto»; quando è pieno, al posto di «+4,2 al giorno» compare «pieno, servono data center».
 - Se una regione con data center si scollega, il calcolo già accumulato oltre il nuovo tetto resta: smette solo di salire.
+
+## Scoperte scientifiche (12/12, chiesto dall'utente)
+
+- Tredici scoperte (`DISCOVERIES` nei dati), ognuna una sola volta per partita, fatte a caso da una regione collegata dove ha senso: i chip fotonici in Giappone e Corea, Cina o Stati Uniti; il vaccino contro la malaria in Africa occidentale o orientale; la dissalazione solare in Medio Oriente o Nord Africa. Il peso `where` dice quanto è plausibile ciascuna regione.
+- Tre specie di effetto, tutti permanenti: calcolo in più al giorno (tre scoperte, +0,5/+0,6/+0,8), più calcolo per data center (due, +20 e +25), strutture che funzionano meglio (otto: ospedali, granai, impianti rinnovabili, scuole, mediazione; il passo verso cui tirano l'indicatore e la riduzione delle crisi crescono del 40-50%, sommandosi).
+- La probabilità al giorno è `techChance` per la somma dei pesi delle coppie ancora possibili, e ogni regione pesa per il quadrato della media di salute, felicità e pace (raddoppiato da un polo di ricerca). Tarata con le partite simulate: con un buon governo circa una ogni due anni sull'intero mandato, lasciando correre tre o quattro. È un premio, non una leva: non cambia gli esiti delle strategie.
+- Si annunciano con un avviso azzurro che resta 6,5 secondi e la regione che pulsa; restano nel filtro «Da guardare»; il pannello Mondo le elenca con regione, data ed effetto.
+- Non c'entra con l'evento «Scoperta scientifica», che resta un'opportunità sanitaria da cogliere.

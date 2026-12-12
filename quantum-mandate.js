@@ -127,6 +127,11 @@ const CONFIG = {
   goodPerLevel: 0.08,          // good events +8% per positive level in the region
   badPerLevel: 0.12,           // bad events +12% per negative level
   researchCompute: 0.25,       // compute per day for each research hub in a connected region
+  // discoveries: chance a day = techChance x the summed weight of every possible (discovery, region)
+  // pair, each pair weighted by where[region] x science(region): with good government about one
+  // every two years over the whole mandate, three or four if the world is left to drift
+  techChance: 0.00002,
+  techHub: 1,                  // a research hub multiplies its region's science by 1 + techHub
   fusionRenewables: 6,         // renewable levels in the world before fusion can happen
 
   // epilogue thresholds (0-1)
@@ -143,6 +148,7 @@ const POLICY = {}; POLICIES.forEach(p => { POLICY[p.id] = p; });
 const EVENT = {}; EVENTS.forEach(e => { EVENT[e.id] = e; });
 const EPILOGUE = {}; EPILOGUES.forEach(e => { EPILOGUE[e.id] = e; });
 const STRUCT = {}; STRUCTURES.forEach(st => { STRUCT[st.id] = st; });
+const TECH = {}; DISCOVERIES.forEach(x => { TECH[x.id] = x; });
 const REGION_IDS = REGIONS.map(r => r.id);
 const TOTAL_POP = REGIONS.reduce((s, r) => s + r.pop, 0);
 const EMISSION = {};
@@ -229,6 +235,7 @@ function newGame(seed) {
     pauseOnEvent: false,
     ended: null,
     fusionReady: false,
+    tech: [],                  // { id, region, day } in the order they were made
     fx: []
   };
   log(state, 'feed.start', null, 'info');
@@ -273,11 +280,55 @@ function connectedDataCenters(state) {
 
 function regenRate(state) {
   const hubs = REGION_IDS.reduce((s, id) => s + (state.regions[id].connected ? lvl(state.regions[id], 'research') : 0), 0);
-  return CONFIG.baseRegen * (1 - disconnectedShare(state)) + CONFIG.researchCompute * hubs;
+  return CONFIG.baseRegen * (1 - disconnectedShare(state)) + CONFIG.researchCompute * hubs + techSum(state, 'regen');
 }
 
 function computeCap(state) {
-  return CONFIG.computeBase + CONFIG.dcCap * connectedDataCenters(state);
+  return CONFIG.computeBase + dcCapEach(state) * connectedDataCenters(state);
+}
+
+// =================================================================== discoveries
+function techSum(state, kind, structure) {
+  return (state.tech || []).reduce((s, x) => {
+    const d = TECH[x.id];
+    return d && d.kind === kind && (!structure || d.structure === structure) ? s + d.n : s;
+  }, 0);
+}
+function dcCapEach(state) { return CONFIG.dcCap + techSum(state, 'dcCap'); }
+function structBonus(state, sid) { return techSum(state, 'struct', sid); }
+
+// Science is what a stable, healthy, content region can spare for labs.
+function science(r) {
+  const s = (r.health + r.happiness + r.peace) / 3;
+  return s * s * (1 + CONFIG.techHub * lvl(r, 'research'));
+}
+
+function rollDiscovery(state) {
+  const made = {};
+  (state.tech || []).forEach(x => { made[x.id] = 1; });
+  const pairs = [];
+  let total = 0;
+  DISCOVERIES.forEach(d => {
+    if (made[d.id]) return;
+    for (const id in d.where) {
+      const r = state.regions[id];
+      if (!r || !r.connected) continue;
+      const w = d.where[id] * science(r);
+      if (w > 0) { pairs.push([d, id, w]); total += w; }
+    }
+  });
+  if (!total || rand(state) >= CONFIG.techChance * total) return;
+  let x = rand(state) * total;
+  let pick = pairs[pairs.length - 1];
+  for (let i = 0; i < pairs.length; i++) { x -= pairs[i][2]; if (x <= 0) { pick = pairs[i]; break; } }
+  makeDiscovery(state, pick[0].id, pick[1]);
+}
+
+function makeDiscovery(state, techId, regionId) {
+  if (!state.tech) state.tech = [];
+  state.tech.push({ id: techId, region: regionId, day: state.day });
+  log(state, 'feed.tech', { region: regionId, tech: techId }, 'good');
+  emit(state, { type: 'tech', regionId: regionId, tech: techId });
 }
 
 // =================================================================== simulation
@@ -290,6 +341,7 @@ function tickDay(state) {
   updateConnections(state);
   if (state.ended) return state;
   updateEvents(state);
+  rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
   const cap = computeCap(state);
   if (state.compute < cap) state.compute = Math.min(cap, state.compute + regenRate(state));
@@ -496,7 +548,7 @@ function drawEvent(state) {
       const r = state.regions[id];
       if (!r.connected || !eventAllowed(def, id, r)) return;
       if (state.events.some(ev => ev.regionId === id && ev.eventId === def.id)) return;
-      const w = eventWeight(def, eventVars(state, r)) * structEventMult(def, r);
+      const w = eventWeight(def, eventVars(state, r)) * structEventMult(def, r, state);
       if (w > 0) { cands.push({ def: def, id: id, w: w }); total += w; }
     });
   });
@@ -846,7 +898,8 @@ function applyStructures(state) {
       const k = st.stat;
       const hasBase = r.base[k] != null;
       const cur = goodness(k, hasBase ? r.base[k] : r[k]);
-      const target = st.good ? Math.min(0.95, C.structFloor + C.structStep * L) : Math.max(0.05, C.structCeil - C.structStep * L);
+      const step = C.structStep * (st.good ? 1 + structBonus(state, sid) : 1);
+      const target = st.good ? Math.min(0.95, C.structFloor + step * L) : Math.max(0.05, C.structCeil - C.structStep * L);
       if (st.good ? cur >= target : cur <= target) continue;
       const g = cur + (target - cur) * C.structRate;
       const v = k === 'hunger' || k === 'fear' || k === 'hate' ? 1 - g : g;
@@ -855,14 +908,14 @@ function applyStructures(state) {
   });
 }
 
-function structEventMult(def, r) {
+function structEventMult(def, r, state) {
   if (!r.structures) return 1;
   let m = 1;
   for (const sid in r.structures) {
     const L = r.structures[sid];
     const st = STRUCT[sid];
     if (!L || !st) continue;
-    if (st.reduces && st.reduces.indexOf(def.id) >= 0) m *= Math.max(0, 1 - CONFIG.structReduce * L);
+    if (st.reduces && st.reduces.indexOf(def.id) >= 0) m *= Math.max(0.05, 1 - CONFIG.structReduce * L * (1 + (state ? structBonus(state, sid) : 0)));
     if (st.boosts && st.boosts.indexOf(def.id) >= 0) m *= 1 + (st.id === 'research' ? 2 : CONFIG.structBoost) * L;
   }
   if (def.good) m *= 1 + CONFIG.goodPerLevel * levelsOf(r, true);
@@ -1106,7 +1159,7 @@ function debugRunHeadless(years, strategy, seed) {
     strategy: strategy, seed: state.seed, days: state.day, reason: e.reason, epilogue: e.epilogue,
     scores: scores, trust: round(e.trust), fear: round(e.fear), climate: round(state.climate),
     peakHate: round(state.stats.peakHate), peakDisconnected: round(peakDisc),
-    dataCenters: connectedDataCenters(state), stats: state.stats
+    dataCenters: connectedDataCenters(state), stats: state.stats, tech: (state.tech || []).map(m => m.id + "@" + m.region + ":" + Math.floor(m.day / 365))
   };
 }
 
@@ -1156,6 +1209,8 @@ function loadGame() {
       if (!Array.isArray(r.refusals)) r.refusals = [];
     });
     d.state.fusionReady = !!d.state.fusionReady;
+    if (!Array.isArray(d.state.tech)) d.state.tech = [];
+    d.state.tech = d.state.tech.filter(m => m && TECH[m.id] && REGION[m.region]);
     return d.state;
   } catch (e) {
     try { localStorage.removeItem(SAVE_KEY); } catch (e2) { /* ignore */ }
@@ -1208,8 +1263,15 @@ function feedText(entry) {
       v.list = names.length > 6 ? names.slice(0, 5).join(', ') + ' ' + t('feed.others', { n: names.length - 5 }) : joinList(names);
     }
     if (v.mode) v.mode = t('mode.' + v.mode).toLowerCase();
+    if (v.tech && TECH[v.tech]) { v.effect = techEffect(TECH[v.tech]); v.tech = tx(TECH[v.tech].name); }
   }
   return t(entry.key, v);
+}
+
+function techEffect(d) {
+  if (d.kind === 'regen') return t('tech.regen', { n: d.n.toFixed(1) });
+  if (d.kind === 'dcCap') return t('tech.dcCap', { n: d.n });
+  return t('tech.struct', { structure: tx(STRUCT[d.structure].name) });
 }
 
 function deltaList(deltas, skip) {
@@ -1652,7 +1714,9 @@ function renderWorldPane() {
       '<dt>' + esc(t('world.goodStruct')) + '</dt><dd class="num" data-w="good"></dd>' +
       '<dt>' + esc(t('world.badStruct')) + '</dt><dd class="num" data-w="bad"></dd>' +
       '<dt>' + esc(t('world.fusionLabel')) + '</dt><dd data-w="fusion"></dd>' +
+      '<dt>' + esc(t('world.techLabel')) + '</dt><dd data-w="tech"></dd>' +
       '</dl>' +
+      '<h3>' + esc(t('world.techHead')) + '</h3><div class="techs" data-w="techList"></div>' +
       '<div class="bars">' + barRow('precedent', t('world.precedent')) + '</div><p class="note small">' + esc(t('world.precedentHelp')) + '</p>' +
       '<div class="bars">' + barRow('disc', t('world.disconnected')) + '</div><p class="note small">' +
       esc(t('world.coalitionHelp', { a: fmtPct(CONFIG.coalitionAt), b: fmtPct(CONFIG.coalitionStopAt) })) + '</p>' +
@@ -1679,6 +1743,15 @@ function renderWorldPane() {
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
   x.bad.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], false), 0);
   x.fusion.textContent = game.fusionReady ? t('world.fusionReady') : t('world.fusionLine', { a: worldLevels(game, 'renewables'), b: CONFIG.fusionRenewables });
+  x.tech.textContent = t('world.techLine', { a: game.tech.length, b: DISCOVERIES.length });
+  const tk = lang + game.tech.length;
+  if (x.techList.dataset.k !== tk) {
+    x.techList.dataset.k = tk;
+    x.techList.innerHTML = game.tech.length
+      ? '<ul>' + game.tech.slice().reverse().map(m => '<li><strong>' + esc(tx(TECH[m.id].name)) + '</strong> <span class="muted">' +
+          esc(tx(REGION[m.region].name)) + ', ' + esc(fmtDate(m.day)) + '</span><br><span class="small">' + esc(techEffect(TECH[m.id])) + '</span></li>').join('') + '</ul>'
+      : '<p class="note small">' + esc(t('world.techNone')) + '</p>';
+  }
   x.hard.textContent = game.stats.hardPolicies;
   x.direct.textContent = game.stats.directActions;
   x.punish.textContent = game.stats.punishments;
@@ -1687,7 +1760,7 @@ function renderWorldPane() {
 }
 
 // Event arrivals in the log reopen their card; the rest is plain text.
-const FEED_WATCH = ['feed.wantsBack', 'feed.unlocked', 'feed.fusionReady'];
+const FEED_WATCH = ['feed.wantsBack', 'feed.unlocked', 'feed.fusionReady', 'feed.tech'];
 function feedWatch(f) { return f.kind === 'bad' || FEED_WATCH.indexOf(f.key) >= 0; }
 
 // consecutive lines that say the same thing about the same region become one line with a count
@@ -1880,7 +1953,7 @@ function renderSheet() {
   else chance = t('act.range', { a: fmtPct(f.lo), b: fmtPct(f.hi) });
 
   const effects = p.id === 'datacenter'
-    ? [t('act.dcEffect', { n: CONFIG.dcCap }),
+    ? [t('act.dcEffect', { n: dcCapEach(game) }),
        t('act.dcFear', { a: fmtPct(CONFIG.dcFear + (s.mode === 'direct' ? CONFIG.dcFearDirect : 0)), b: fmtPct(CONFIG.dcWorldFear) })]
     : deltaList(f.effects);
   const sides = [];
@@ -2165,11 +2238,11 @@ function renderCardPause() {
 function toast(text, kind) {
   const zone = $('#toasts');
   const el = document.createElement('div');
-  el.className = 'toast' + (kind === 'bad' ? ' bad' : '');
+  el.className = 'toast' + (kind === 'bad' || kind === 'tech' ? ' ' + kind : '');
   el.textContent = text;
   zone.appendChild(el);
   while (zone.children.length > 3) zone.firstChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, kind === 'bad' ? 6500 : 3200);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, kind === 'bad' || kind === 'tech' ? 6500 : 3200);
 }
 
 // ------------------------------------------------------------ end screen
@@ -2239,6 +2312,10 @@ function drainFx() {
       const f = game.feed.find(x => (x.key === 'feed.built' || x.key === 'feed.dismantled' || x.key === 'feed.unlocked' || x.key === 'feed.fusionReady' || x.key === 'feed.builtWorld') &&
         (!e.structure || !x.vars || !x.vars.structure || x.vars.structure === e.structure));
       if (f) toast(feedText(f));
+    } else if (e.type === 'tech') {
+      pulseRegion(e.regionId);
+      const f = game.feed.find(x => x.key === 'feed.tech' && x.vars.tech === e.tech);
+      if (f) toast(feedText(f), 'tech');
     } else if (e.type === 'refuseStreak') {
       pulseRegion(e.regionId);
       const f = game.feed.find(x => x.key === 'feed.refuseStreak');
