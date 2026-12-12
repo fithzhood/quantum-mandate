@@ -113,6 +113,8 @@ const CONFIG = {
 
   // permanent structures
   structMax: 3,                // levels per structure type and region
+  // refusals: a region that says no this many times inside the window gets a feed line
+  refuseWindow: 90, refuseStreak: 2,
   structProgress: { advice: 0.25, order: 1, direct: 1 },
   structWorldShare: 0.5,       // world actions build at this share in each region
   structFloor: 0.35, structStep: 0.1,    // a positive structure pulls its indicator up to floor + step x level
@@ -207,7 +209,7 @@ function newGame(seed) {
       happiness: s.happiness, peace: s.peace, health: s.health, hunger: s.hunger,
       trust: s.trust, fear: s.fear, hate: s.hate,
       base: { happiness: s.happiness, peace: s.peace, health: s.health, hunger: s.hunger },
-      connected: true, dataCenters: d.dc, lastKnown: null, structures: {}, sprog: {}, wantsBack: false
+      connected: true, dataCenters: d.dc, lastKnown: null, structures: {}, sprog: {}, wantsBack: false, refusals: []
     };
   });
   const state = {
@@ -662,6 +664,7 @@ function applyAction(state, a) {
     } else if (a.mode === 'order') {
       state.dilemmas.push({ regionId: id, policyId: p.id });
     }
+    if (!ok) noteRefusal(state, id, p.id, a.mode);
     results.push({ id: id, ok: ok });
     if (a.target !== 'world') {
       const hasGains = gains && Object.keys(gains).some(k => Math.round(gains[k] * 100) !== 0);
@@ -674,6 +677,8 @@ function applyAction(state, a) {
   }
   if (a.target === 'world') {
     log(state, 'feed.world', { policy: p.id, mode: a.mode, ok: results.filter(x => x.ok).length, n: results.length }, 'info');
+    const no = results.filter(x => !x.ok).map(x => x.id);
+    if (no.length) log(state, a.mode === 'order' ? 'feed.worldRefused' : 'feed.worldIgnored', { regions: no, n: no.length }, 'bad');
     for (const sid in builtWorld) {
       log(state, 'feed.builtWorld', { structure: sid, n: builtWorld[sid] }, STRUCT[sid].good ? 'good' : 'bad');
       emit(state, { type: 'structure', structure: sid, good: !!STRUCT[sid].good });
@@ -682,6 +687,30 @@ function applyAction(state, a) {
   if (state.dilemmas.length > before) emit(state, { type: 'dilemma' });
   emit(state, { type: 'action', results: results, target: a.target, policyId: p.id, mode: a.mode });
   return results;
+}
+
+// Each region remembers its recent no's. Two in the window and the feed says so, once,
+// with what an order would need now: otherwise a string of refusals scrolls away unseen.
+function recentRefusals(r, day) {
+  return (r.refusals || []).filter(x => day - x.day <= CONFIG.refuseWindow);
+}
+
+function orderRange(state, id) {
+  const ch = POLICIES.filter(q => q.id !== 'datacenter' && policyModes(q).indexOf('order') >= 0).map(q => successChance(state, id, q.id, 'order'));
+  return [Math.min.apply(null, ch), Math.max.apply(null, ch)];
+}
+
+function noteRefusal(state, id, policyId, mode) {
+  const r = state.regions[id];
+  if (!Array.isArray(r.refusals)) r.refusals = [];
+  r.refusals.unshift({ day: state.day, mode: mode, policy: policyId });
+  if (r.refusals.length > 12) r.refusals.length = 12;
+  const n = recentRefusals(r, state.day).length;
+  if (n >= CONFIG.refuseStreak) {
+    const rg = orderRange(state, id);
+    log(state, 'feed.refuseStreak', { region: id, n: n, m: CONFIG.refuseWindow, a: Math.round(rg[0] * 100), b: Math.round(rg[1] * 100) }, 'bad');
+    emit(state, { type: 'refuseStreak', regionId: id });
+  }
 }
 
 function implementPolicy(state, id, p, mode) {
@@ -1113,6 +1142,7 @@ function loadGame() {
       if (!r.structures || typeof r.structures !== 'object') r.structures = {};
       if (!r.sprog || typeof r.sprog !== 'object') r.sprog = {};
       r.wantsBack = !!r.wantsBack;
+      if (!Array.isArray(r.refusals)) r.refusals = [];
     });
     d.state.fusionReady = !!d.state.fusionReady;
     return d.state;
@@ -1129,7 +1159,8 @@ const ui = {
   sheet: null, settings: false, card: null, cardLeft: 0,
   dilemmaScanned: false, resumeAfterModal: false,
   tiles: {}, panes: {}, keys: {}, reduced: false,
-  pauseOnEvent: true
+  pauseOnEvent: true,
+  feedFilter: 'all'
 };
 
 function setPauseOnEvent(on) {
@@ -1161,6 +1192,10 @@ function feedText(entry) {
     if (v.event) v.event = tx(EVENT[v.event].name);
     if (v.structure) v.structure = STRUCT[v.structure] ? tx(STRUCT[v.structure].name) : v.structure;
     if (v.gains) v.gains = joinList(deltaList(v.gains));
+    if (v.regions) {
+      const names = v.regions.map(x => tx(REGION[x].name));
+      v.list = names.length > 6 ? names.slice(0, 5).join(', ') + ' ' + t('feed.others', { n: names.length - 5 }) : joinList(names);
+    }
     if (v.mode) v.mode = t('mode.' + v.mode).toLowerCase();
   }
   return t(entry.key, v);
@@ -1338,36 +1373,58 @@ function startGame(state) {
 }
 
 // ------------------------------------------------------------ map
-const PITCH = 112, TILE = 100;
+// The map is WORLD_MAP (quantum-mandate-map.js): real coasts cut into the 20 regions.
+// Labels, data centres, structures and pins sit in a marker group per region, scaled
+// with --mk so they keep the same size on screen whatever the map's size.
+const OFF_ICON = '<path d="M-7 4 l3 -3 a2.5 2.5 0 0 1 3.5 3.5 l-1.2 1.2 M7 -6 l-3 3 a2.5 2.5 0 0 1 -3.5 -3.5 l1.2 -1.2 M-1.5 -3.5 l-2.4 -2.4 M1.5 5.5 l2.4 2.4"/>';
+
 function buildMap() {
-  const svg = $('#map');
-  const xs = REGIONS.map(r => r.x), ys = REGIONS.map(r => r.y);
-  const minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
-  const minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys);
-  const pad = 8;
-  svg.setAttribute('viewBox', [minX * PITCH - pad, minY * PITCH - pad - 14, (maxX - minX) * PITCH + TILE + pad * 2, (maxY - minY) * PITCH + TILE + pad * 2 + 14].join(' '));
-  svg.innerHTML = REGIONS.map(r =>
-    '<g class="tile" data-id="' + r.id + '" transform="translate(' + r.x * PITCH + ' ' + r.y * PITCH + ')" role="button" tabindex="0">' +
-    '<rect class="hit" x="-6" y="-6" width="' + (TILE + 12) + '" height="' + (TILE + 12) + '"/>' +
-    '<g class="tile-body">' +
-    '<rect class="fill fa" width="' + TILE + '" height="' + TILE + '" rx="16"/>' +
-    '<rect class="fill fb" width="' + TILE + '" height="' + TILE + '" rx="16"/>' +
-    '<rect class="sel" x="-5" y="-5" width="' + (TILE + 10) + '" height="' + (TILE + 10) + '" rx="20"/>' +
-    '<text class="code" x="50" y="46"></text>' +
-    '<text class="val" x="50" y="78"></text>' +
-    '<g class="dcs"></g><g class="sts"></g>' +
-    '<g class="off"><path d="M30 64 l8 -8 a6 6 0 0 1 9 9 l-3 3 M70 36 l-8 8 a6 6 0 0 1 -9 -9 l3 -3 M44 40 l-6 -6 M56 60 l6 6"/></g>' +
-    '</g><g class="pins"></g></g>').join('');
+  const svg = $('#map'), M = WORLD_MAP;
+  svg.setAttribute('viewBox', '0 0 ' + M.w + ' ' + M.h);
+  let fills = '', tiles = '';
+  REGIONS.forEach(r => {
+    const m = M.regions[r.id];
+    fills += '<path class="rf" data-rf="' + r.id + '" d="' + m.d + '"/>';
+    tiles += '<g class="tile" data-id="' + r.id + '" role="button" tabindex="0">' +
+      '<path class="hit" d="' + m.hit + '"/>' +
+      '<g class="mk" transform="translate(' + m.label[0] + ' ' + m.label[1] + ')"><g class="mk-s">' +
+      '<g class="dcs"></g><text class="code" y="0"></text><text class="val" y="13"></text><text class="rej" x="-13" y="0"></text>' +
+      '<g class="off">' + OFF_ICON + '</g><g class="sts"></g><g class="pins"></g></g></g></g>';
+  });
+  svg.innerHTML =
+    '<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
+    '<rect width="5" height="5" fill="#232b32"/><rect width="1.6" height="5" fill="#3a4550"/></pattern></defs>' +
+    '<rect class="sea" width="' + M.w + '" height="' + M.h + '" rx="8"/>' +
+    '<path class="grat" d="' + M.grat + '"/><path class="neutral" d="' + M.neutral + '"/>' +
+    '<g class="fills">' + fills + '</g><path class="sel-o" d=""/><g class="tiles">' + tiles + '</g>';
   ui.tiles = {};
+  ui.selDrawn = null;
   $$('.tile', svg).forEach(g => {
     const id = g.getAttribute('data-id');
     ui.tiles[id] = {
-      g: g, body: $('.tile-body', g), fa: $('.fa', g), fb: $('.fb', g), code: $('.code', g), val: $('.val', g),
-      dcs: $('.dcs', g), sts: $('.sts', g), stSig: '', pins: $('.pins', g), front: 'a', color: null, ink: null, dcCount: -1, pinUids: '', valText: ''
+      g: g, body: $('.rf[data-rf="' + id + '"]', svg), code: $('.code', g), val: $('.val', g),
+      dcs: $('.dcs', g), sts: $('.sts', g), rej: $('.rej', g), rejText: '', stSig: '', pins: $('.pins', g), color: null, dcCount: -1, pinUids: '', valText: ''
     };
     g.addEventListener('click', () => selectRegion(id));
     g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRegion(id); } });
   });
+  sizeMarkers();
+  if (window.ResizeObserver && !ui.mapObserver) {
+    ui.mapObserver = new ResizeObserver(sizeMarkers);
+    ui.mapObserver.observe(svg);
+  }
+}
+
+// markers stay about the same size on screen: bigger in map units when the map is small
+function sizeMarkers() {
+  const svg = $('#map');
+  const w = svg.clientWidth, h = svg.clientHeight;
+  if (!w || !h) return;
+  const ppu = Math.min(w / WORLD_MAP.w, h / WORLD_MAP.h);
+  const mk = Math.max(0.85, Math.min(2.2, (ppu < 0.55 ? 0.8 : 0.95) / ppu));
+  svg.style.setProperty('--mk', mk.toFixed(3));
+  // on a phone the whole world is 390 px wide: codes only, the value of the selected region
+  svg.classList.toggle('compact', ppu < 0.55);
 }
 
 function renderMap() {
@@ -1379,23 +1436,8 @@ function renderMap() {
     const r = game.regions[id];
     const v = shown(game, id)[layer];
     const g = goodness(layer, v);
-    const color = r.connected ? scaleColor(g) : '#2b333b';
-    const ink = r.connected ? inkFor(g) : '#9aa6b1';
-    if (color !== tl.color) {
-      const back = tl.front === 'a' ? tl.fb : tl.fa;
-      const front = tl.front === 'a' ? tl.fa : tl.fb;
-      back.setAttribute('fill', color);
-      if (tl.color == null) {
-        front.setAttribute('fill', color);
-      } else {
-        back.classList.add('on');
-        front.classList.remove('on');
-        tl.front = tl.front === 'a' ? 'b' : 'a';
-      }
-      if (tl.color == null) front.classList.add('on');
-      tl.color = color;
-    }
-    if (ink !== tl.ink) { tl.g.style.setProperty('--ink', ink); tl.ink = ink; }
+    const color = r.connected ? scaleColor(g) : 'url(#hatch)';
+    if (color !== tl.color) { tl.body.style.fill = color; tl.color = color; }
     tl.g.classList.toggle('disconnected', !r.connected);
     tl.g.classList.toggle('selected', ui.selected === id);
     const code = tx(REGION[id].code);
@@ -1405,17 +1447,25 @@ function renderMap() {
     tl.g.setAttribute('aria-label', r.connected
       ? t('aria.tile', { region: tx(REGION[id].name), layer: t('layer.' + layer).toLowerCase(), n: fmtPct(v) })
       : t('aria.tileOff', { region: tx(REGION[id].name) }));
+    const nRej = r.connected ? recentRefusals(r, game.day).length : 0;
+    const rejText = nRej >= CONFIG.refuseStreak ? '\u00d7' + nRej : '';
+    if (rejText !== tl.rejText) {
+      tl.rej.textContent = rejText;
+      tl.rej.setAttribute('x', String(-(tl.code.getComputedTextLength ? tl.code.getComputedTextLength() / 2 + 3 : 13)));
+      tl.rejText = rejText;
+    }
     if (tl.dcCount !== r.dataCenters) {
-      tl.dcs.innerHTML = Array.from({ length: r.dataCenters }, (_, i) => '<rect x="' + (10 + i * 13) + '" y="9" width="9" height="9" rx="2"/>').join('');
+      tl.dcs.innerHTML = Array.from({ length: r.dataCenters }, (_, i) =>
+        '<rect x="' + (-((r.dataCenters - 1) * 7) / 2 + i * 7 - 2.5) + '" y="-20" width="5" height="5" rx="1"/>').join('');
       tl.dcCount = r.dataCenters;
     }
     const owned = STRUCTURES.filter(st => lvl(r, st.id) > 0);
     const sig = owned.map(st => st.id + lvl(r, st.id)).join(',');
     if (sig !== tl.stSig) {
-      const step = 11, x0 = 50 - (owned.length - 1) * step / 2;
+      const step = 6.5, x0 = -(owned.length - 1) * step / 2;
       tl.sts.innerHTML = owned.map((st, i) => st.good
-        ? '<circle cx="' + (x0 + i * step) + '" cy="91" r="3.8"/>'
-        : '<circle class="neg" cx="' + (x0 + i * step) + '" cy="91" r="3.2"/>').join('');
+        ? '<circle cx="' + (x0 + i * step) + '" cy="20" r="2.3"/>'
+        : '<circle class="neg" cx="' + (x0 + i * step) + '" cy="20" r="1.9"/>').join('');
       tl.stSig = sig;
     }
     const evs = game.events.filter(ev => ev.regionId === id);
@@ -1425,23 +1475,27 @@ function renderMap() {
       $$('.pin', tl.pins).forEach(p => { existing[p.getAttribute('data-uid')] = p; });
       evs.forEach((ev, i) => {
         let p = existing[ev.uid];
-        const x = 84 - i * 20;
         if (!p) {
           p = document.createElementNS('http://www.w3.org/2000/svg', 'g');
           p.setAttribute('class', 'pin');
           p.setAttribute('data-uid', ev.uid);
-          p.innerHTML = '<g class="pin-drop"><circle class="ripple" cx="0" cy="0" r="10"/>' +
-            '<path class="pin-shape" d="M0 0 C-8 -10 -10 -14 -10 -19 a10 10 0 0 1 20 0 c0 5 -2 9 -10 19 Z"/><circle class="pin-eye" cx="0" cy="-19" r="3.6"/></g>';
+          p.innerHTML = '<g class="pin-drop"><circle class="ripple" cx="0" cy="0" r="6"/>' +
+            '<path class="pin-shape" d="M0 0 C-5 -6 -6 -8.5 -6 -11.5 a6 6 0 0 1 12 0 c0 3 -1 5.5 -6 11.5 Z"/><circle class="pin-eye" cx="0" cy="-11.5" r="2.2"/></g>';
           p.style.setProperty('--pc', EVENT[ev.eventId].color);
           tl.pins.appendChild(p);
         }
-        p.setAttribute('transform', 'translate(' + x + ' 26)');
+        p.setAttribute('transform', 'translate(' + (17 + i * 10) + ' 2)');
         delete existing[ev.uid];
       });
-      for (const k in existing) existing[k].remove();
+      for (const k in existing) existing[k].parentNode.removeChild(existing[k]);
       tl.pinUids = uids;
     }
   });
+  if (ui.selDrawn !== ui.selected) {
+    const sel = ui.selected && WORLD_MAP.regions[ui.selected];
+    $('#map .sel-o').setAttribute('d', sel ? sel.d : '');
+    ui.selDrawn = ui.selected;
+  }
 }
 
 function dropPin(uid, regionId) {
@@ -1450,6 +1504,12 @@ function dropPin(uid, regionId) {
   renderMap();
   const p = $('.pin[data-uid="' + uid + '"]', tl.pins);
   if (p) { p.classList.remove('dropping'); void p.getBBox(); p.classList.add('dropping'); }
+  pulseRegion(regionId);
+}
+
+function pulseRegion(regionId) {
+  const tl = ui.tiles[regionId];
+  if (!tl) return;
   tl.body.classList.remove('pulse');
   void tl.body.getBBox();
   tl.body.classList.add('pulse');
@@ -1495,7 +1555,7 @@ function renderRegionPane() {
   const r = game.regions[id];
   const d = REGION[id];
   const evs = game.events.filter(ev => ev.regionId === id);
-  const key = [lang, id, r.connected, r.wantsBack, r.dataCenters, evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const key = [lang, id, r.connected, r.wantsBack, r.dataCenters, refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     el.innerHTML =
@@ -1505,6 +1565,7 @@ function renderRegionPane() {
       (r.connected ? '' : '<p class="note">' + esc(t('region.lastKnown', { date: fmtDate(r.lastKnown ? r.lastKnown.day : game.day) })) + '. ' +
         esc(r.wantsBack ? t('region.wantsBack', { n: CONFIG.wantBottom, m: fmtPct(CONFIG.wantReconnectAt) }) : t('region.disconnectedNote', { n: fmtPct(CONFIG.reconnectAt) })) + '</p>') +
       '<div class="bars">' + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
+      refusalNote(id) +
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
       structSection(r) +
@@ -1518,6 +1579,16 @@ function renderRegionPane() {
   const s = shown(game, id);
   INDICATORS.forEach(k => setBar(ui.panes.region[k], k, s[k]));
   updateLeft(ui.panes.regionLeft);
+}
+
+function refusalNote(id) {
+  const r = game.regions[id];
+  const rec = recentRefusals(r, game.day);
+  if (!rec.length || !r.connected) return '';
+  const rg = orderRange(game, id);
+  return '<p class="refusals">' + esc(t('region.refusals', { m: CONFIG.refuseWindow,
+    o: rec.filter(x => x.mode === 'order').length, c: rec.filter(x => x.mode === 'advice').length,
+    a: fmtPct(rg[0]), b: fmtPct(rg[1]) })) + '</p>';
 }
 
 function levelMarks(L, max) {
@@ -1605,8 +1676,23 @@ function renderWorldPane() {
 }
 
 // Event arrivals in the log reopen their card; the rest is plain text.
-function feedRow(f) {
-  const inner = '<span class="fdate num">' + esc(fmtDate(f.day)) + '</span><span class="ftext">' + esc(feedText(f)) + '</span>';
+const FEED_WATCH = ['feed.wantsBack', 'feed.unlocked', 'feed.fusionReady'];
+function feedWatch(f) { return f.kind === 'bad' || FEED_WATCH.indexOf(f.key) >= 0; }
+
+// consecutive lines that say the same thing about the same region become one line with a count
+function feedRuns(list) {
+  const out = [];
+  list.forEach(f => {
+    const last = out[out.length - 1];
+    const same = last && last.f.key === f.key && JSON.stringify(last.f.vars) === JSON.stringify(f.vars) && f.key !== 'feed.event';
+    if (same) last.n += 1; else out.push({ f: f, n: 1 });
+  });
+  return out;
+}
+
+function feedRow(f, n) {
+  const inner = '<span class="fdate num">' + esc(fmtDate(f.day)) + '</span><span class="ftext">' + esc(feedText(f)) +
+    (n > 1 ? ' <span class="times num">' + esc(t('events.times', { n: n })) + '</span>' : '') + '</span>';
   const v = f.vars;
   if ((f.key === 'feed.event' || f.key === 'feed.eventGlobal') && v && EVENT[v.event]) {
     return '<li class="k-' + f.kind + '"><button class="frecall" data-recall="' + v.event + '"' +
@@ -1619,16 +1705,20 @@ function feedRow(f) {
 function renderEventsPane() {
   const el = $('#pane-events');
   const head = game.feed[0];
-  const key = [lang, game.events.map(e => e.uid).join(','), game.feed.length, head ? head.day + head.key : ''].join('|');
+  const key = [lang, ui.feedFilter, game.events.map(e => e.uid).join(','), game.feed.length, head ? head.day + head.key : ''].join('|');
   if (ui.keys.events !== key) {
     ui.keys.events = key;
+    const watchCount = game.feed.filter(f => feedWatch(f) && game.day - f.day <= 60).length;
+    const feedList = ui.feedFilter === 'watch' ? game.feed.filter(feedWatch) : (game.feed.length > 1 || game.day > 0 ? game.feed : []);
     el.innerHTML =
       '<div class="events-cols"><div><h3>' + esc(t('events.open')) + '</h3>' +
       (game.events.length ? '<ul class="evlist">' + game.events.slice().sort((a, b) => a.deadline - b.deadline).map(eventRow).join('') + '</ul>'
         : '<p class="empty small">' + esc(t('events.none')) + '</p>') + '</div>' +
-      '<div><h3>' + esc(t('events.feed')) + '</h3>' +
-      (game.feed.length > 1 || game.day > 0 ? '<ol class="feed">' + game.feed.map(feedRow).join('') + '</ol>'
-        : '<p class="empty small">' + esc(t('events.feedEmpty')) + '</p>') + '</div></div>';
+      '<div><div class="feed-head"><h3>' + esc(t('events.feed')) + '</h3><div class="feed-filter" role="radiogroup">' +
+      ['all', 'watch'].map(v => '<button class="ff" role="radio" data-feedfilter="' + v + '" aria-checked="' + (ui.feedFilter === v) + '">' +
+        esc(t('events.filter.' + v)) + (v === 'watch' && watchCount ? ' <span class="num">' + watchCount + '</span>' : '') + '</button>').join('') + '</div></div>' +
+      (feedList.length ? '<ol class="feed">' + feedRuns(feedList).map(x => feedRow(x.f, x.n)).join('') + '</ol>'
+        : '<p class="empty small">' + esc(t(ui.feedFilter === 'watch' ? 'events.watchEmpty' : 'events.feedEmpty')) + '</p>') + '</div></div>';
     ui.panes.eventsLeft = $$('[data-left]', el);
   }
   updateLeft(ui.panes.eventsLeft);
@@ -1786,20 +1876,23 @@ function renderSheet() {
     sides.push(t('act.sideWorld', { list: joinList(deltaList({ trust: -CONFIG.directTrustWorld })) }));
   }
   const blockedMsg = f.blocked ? t(f.blocked.key, f.blocked.vars) : '';
+  const closes = q => (isWorld ? REGION_IDS.filter(id => game.regions[id].connected) : [s.target]).some(id =>
+    game.events.some(ev => ev.regionId === id && EVENT[ev.eventId].suggested.indexOf(q.id) >= 0));
   const modeAllowed = m => policyModes(p).indexOf(m) >= 0 && (!disc || m === 'advice');
   const band = s.mode === 'direct' ? [1, 1] : [f.lo, f.hi];
 
   body.innerHTML =
     '<div class="sheet">' +
     '<header class="sheet-head"><div><span class="eyebrow-small">' + esc(t('act.target')) + '</span><h2>' + esc(targetName) + '</h2>' +
-    (targetSub ? '<span class="meta">' + esc(targetSub) + '</span>' : '') + '</div>' +
+    (targetSub ? '<span class="meta">' + esc(targetSub) + '</span>' : '') + sheetStance(s.target) + '</div>' +
     '<button class="icon-btn" data-close aria-label="' + esc(t('aria.close')) + '">' + ICONS.close + '</button></header>' +
     '<div class="sheet-scroll"><div class="sheet-cols"><div class="col">' +
     '<h3>' + esc(t('act.policy')) + '</h3><div class="policies" role="radiogroup">' +
     sheetPolicies(s.target).map(q => {
       const qa = { target: s.target, policyId: q.id, mode: policyModes(q).indexOf(s.mode) >= 0 ? s.mode : policyModes(q)[policyModes(q).length > 2 ? 1 : 0] };
       return '<button class="policy' + (q.hard ? ' hard' : '') + '" role="radio" aria-checked="' + (q.id === s.policyId) + '" data-policy="' + q.id + '">' +
-        '<span class="pname">' + esc(tx(q.name)) + (q.hard ? '<span class="tag">' + esc(t('act.hard')) + '</span>' : '') + '</span>' +
+        '<span class="pname">' + esc(tx(q.name)) + (q.hard ? '<span class="tag">' + esc(t('act.hard')) + '</span>' : '') +
+        (closes(q) ? '<span class="tag closes">' + esc(t('act.closesTag')) + '</span>' : '') + '</span>' +
         '<span class="pcost num">' + actionCost(game, qa) + '</span></button>';
     }).join('') + '</div>' +
     '<p class="pdesc">' + esc(tx(p.desc)) + '</p></div><div class="col">' +
@@ -1815,7 +1908,7 @@ function renderSheet() {
     (isWorld ? '<p class="small">' + esc(f.blur === 0 || s.mode === 'direct' ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
     (f.skipped ? '<p class="small warn">' + esc(t('act.skipped', { n: f.skipped })) + '</p>' : '') +
     '<h4>' + esc(t('act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
-    '<p class="small">' + esc(joinList(effects)) + '</p>' +
+    (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side)) +
     (sides.length ? '<h4>' + esc(t('act.side')) + '</h4><p class="small warn">' + esc(sides.join('. ')) + '</p>' : '') +
     buildLines(s, p).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
     (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(CONFIG.directImmediate) })) + '</p>' : '') +
@@ -1831,6 +1924,40 @@ function renderSheet() {
 }
 
 const ACTION_KEYS = ['feed.adopted', 'feed.ignored', 'feed.complied', 'feed.refused', 'feed.direct', 'feed.directNow'];
+
+// Trust, fear and hate decide whether an order is obeyed: they stay in view while choosing.
+function sheetStance(target) {
+  const isWorld = target === 'world';
+  const v = isWorld ? worldAverages(game, true) : shown(game, target);
+  const cells = ['trust', 'fear', 'hate'].map(k =>
+    '<div><dt>' + esc(t('layer.' + k)) + '</dt><dd class="num">' + fmtPct(v[k]) + '</dd></div>').join('');
+  let extra = '';
+  if (!isWorld) {
+    const n = recentRefusals(game.regions[target], game.day).length;
+    if (n) extra = '<div class="no"><dt>' + esc(t('act.refusals', { m: CONFIG.refuseWindow })) + '</dt><dd class="num">' + n + '</dd></div>';
+  }
+  return '<dl class="stance">' + cells + extra + '</dl>';
+}
+
+// what the policy would change, shown as now -> after for each indicator it touches
+function beforeAfter(target, effects, side) {
+  const isWorld = target === 'world';
+  const now = isWorld ? worldAverages(game, true) : shown(game, target);
+  const all = Object.assign({}, effects);
+  if (side) for (const k in side) all[k] = (all[k] || 0) + side[k];
+  const rows = INDICATORS.filter(k => all[k] != null && Math.round(all[k] * 100) !== 0).map(k => {
+    const a = now[k], b = clamp01(a + all[k]);
+    const better = goodness(k, b) > goodness(k, a);
+    return '<li class="' + (better ? 'up' : 'down') + '"><span class="ba-label">' + esc(t('layer.' + k)) + '</span>' +
+      '<span class="ba-track"><span class="ba-now" style="width:' + (a * 100).toFixed(1) + '%"></span>' +
+      '<span class="ba-to" style="left:' + (Math.min(a, b) * 100).toFixed(1) + '%;width:' + (Math.abs(b - a) * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="ba-num num">' + fmtPct(a) + ' \u2192 ' + fmtPct(b) + '</span></li>';
+  });
+  const climate = effects.climate != null && Math.round(effects.climate * 100) !== 0
+    ? '<p class="small">' + esc(joinList(deltaList({ climate: effects.climate }))) + '</p>' : '';
+  return (rows.length ? '<ul class="ba' + (isWorld ? ' world' : '') + '">' + rows.join('') + '</ul>' +
+    (isWorld ? '<p class="small muted">' + esc(t('act.avgNote')) + '</p>' : '') : '') + climate;
+}
 
 function buildLines(s, p) {
   const out = [];
@@ -1861,8 +1988,17 @@ function confirmSheet() {
   if (actionBlocked(game, a)) return;
   const results = applyAction(game, a);
   closeModal();
-  if (results && s.target !== 'world') toast(feedText(game.feed.find(f => ACTION_KEYS.indexOf(f.key) >= 0) || game.feed[0]));
-  else if (results) toast(feedText(game.feed[0]));
+  if (results && s.target !== 'world') {
+    const f = game.feed.find(x => ACTION_KEYS.indexOf(x.key) >= 0) || game.feed[0];
+    // the second no in a row is told by the streak line, with what to do about it
+    const streak = game.feed.findIndex(x => x.key === 'feed.refuseStreak');
+    if (!(streak >= 0 && streak < game.feed.indexOf(f))) toast(feedText(f), f.kind);
+  } else if (results) {
+    const f = game.feed.find(x => x.key === 'feed.world');
+    if (f) toast(feedText(f));
+    const no = game.feed.find(x => (x.key === 'feed.worldRefused' || x.key === 'feed.worldIgnored') && x.day === game.day);
+    if (no && game.feed.indexOf(no) < game.feed.indexOf(f)) toast(feedText(no), 'bad');
+  }
   renderTick();
   drainFx();
 }
@@ -1875,6 +2011,14 @@ function openDilemma() {
   ui.dilemmaScanned = false;
   openModal('dilemma');
   renderDilemma();
+}
+
+function regionShape(id, color) {
+  const m = WORLD_MAP.regions[id], b = m.box;
+  const w = b[2] - b[0], h = b[3] - b[1], side = Math.max(w, h) * 1.08;
+  const x = b[0] + w / 2 - side / 2, y = b[1] + h / 2 - side / 2;
+  return '<svg viewBox="' + [x, y, side, side].map(v => v.toFixed(1)).join(' ') + '"><path d="' + m.d + '" fill="' + color +
+    '" fill-rule="evenodd" stroke="#0c141a" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>';
 }
 
 function renderDilemma() {
@@ -1901,8 +2045,7 @@ function renderDilemma() {
   const g = goodness(ui.layer, shown(game, d.regionId)[ui.layer]);
   body.innerHTML =
     '<div class="dilemma">' +
-    '<div class="zoom-tile" aria-hidden="true"><svg viewBox="-8 -8 116 116"><rect width="100" height="100" rx="16" fill="' + scaleColor(g) + '"/>' +
-    '<text x="50" y="60" fill="' + inkFor(g) + '">' + esc(tx(reg.code)) + '</text></svg></div>' +
+    '<div class="zoom-tile" aria-hidden="true">' + regionShape(d.regionId, scaleColor(g)) + '</div>' +
     '<h2>' + esc(t('dil.title', { region: tx(reg.name) })) + '</h2>' +
     '<p>' + esc(t('dil.body', { policy: tx(POLICY[d.policyId].name) })) + '</p>' +
     '<div class="choices">' + option('punish', pun) + option('forgive', forg) + '</div>' +
@@ -2006,14 +2149,14 @@ function renderCardPause() {
 }
 
 // ------------------------------------------------------------ toast
-function toast(text) {
+function toast(text, kind) {
   const zone = $('#toasts');
   const el = document.createElement('div');
-  el.className = 'toast';
+  el.className = 'toast' + (kind === 'bad' ? ' bad' : '');
   el.textContent = text;
   zone.appendChild(el);
   while (zone.children.length > 3) zone.firstChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 3200);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, kind === 'bad' ? 6500 : 3200);
 }
 
 // ------------------------------------------------------------ end screen
@@ -2078,12 +2221,15 @@ function drainFx() {
       if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
     } else if (e.type === 'structure' || e.type === 'unlock') {
       if (e.regionId) {
-        const tl = ui.tiles[e.regionId];
-        if (tl) { tl.body.classList.remove('pulse'); void tl.body.getBBox(); tl.body.classList.add('pulse'); }
+        pulseRegion(e.regionId);
       }
       const f = game.feed.find(x => (x.key === 'feed.built' || x.key === 'feed.dismantled' || x.key === 'feed.unlocked' || x.key === 'feed.fusionReady' || x.key === 'feed.builtWorld') &&
         (!e.structure || !x.vars || !x.vars.structure || x.vars.structure === e.structure));
       if (f) toast(feedText(f));
+    } else if (e.type === 'refuseStreak') {
+      pulseRegion(e.regionId);
+      const f = game.feed.find(x => x.key === 'feed.refuseStreak');
+      if (f) toast(feedText(f), 'bad');
     } else if (e.type === 'dilemma') dilemma = true;
     else if (e.type === 'end') ended = true;
     else if (e.type === 'disconnect' || e.type === 'reconnect') {
@@ -2121,6 +2267,7 @@ function onClick(e) {
   if (el.id === 'btn-defuse') { if (defuse(game)) { toast(feedText(game.feed[0])); renderTick(); } return; }
   if (d.tab) { setTab(d.tab); return; }
   if (d.layer) { ui.layer = d.layer; renderLayers(); renderMap(); return; }
+  if (d.feedfilter) { ui.feedFilter = d.feedfilter; renderEventsPane(); return; }
   if (d.act === 'region' && ui.selected) { openSheet(ui.selected, game.regions[ui.selected].connected ? 'food' : 'message', game.regions[ui.selected].connected ? 'order' : 'advice'); return; }
   if (d.act === 'build' && ui.selected) { openSheet(ui.selected, 'datacenter', 'order'); return; }
   if (d.act === 'world') { openSheet('world', 'food', 'advice'); return; }
