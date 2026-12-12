@@ -24,7 +24,7 @@ const CONFIG = {
   modes: {
     advice: { cost: 0.3, effect: 0.5 },
     order: { cost: 0.6, effect: 1 },
-    direct: { cost: 1.5, effect: 1 }
+    direct: { cost: 1.5, effect: 1.3 }
   },
   compliance: {
     orderBase: 0.2, orderTrust: 0.5, orderFear: 0.4, orderHate: 0.6,
@@ -52,7 +52,9 @@ const CONFIG = {
   trustDrift: 0.002,
   trustFromGood: 0.25,
   adviceTrust: 0.02,
-  resolveTrust: 0.03,
+  resolveTrust: 0.08,          // region that sees a crisis handled
+  resolveTrustWorld: 0.004,     // everyone else hears about it
+  directImmediate: 0.4,        // share of a direct action's gains that lands at once
   directFear: 0.08,
   directHate: 0.02,
   directTrustRegion: 0.04,
@@ -87,6 +89,10 @@ const CONFIG = {
   defuseCost: 250,
   defuseDays: 60,
   defuseFear: 0.05,
+  offDecline: 0.00025,         // per day, on a disconnected region's baselines: no coordination, no aid
+  wantBottom: 5,               // a disconnected region among the worst this many asks to come back
+  wantHateDecay: 4,            // ... its hate fades this many times faster
+  wantReconnectAt: 0.55,       // ... and it reconnects below this hate
 
   // data centres
   dcFear: 0.1,
@@ -105,6 +111,21 @@ const CONFIG = {
   maxEvents: 6,
   globalEventWeight: 6,
 
+  // permanent structures
+  structMax: 3,                // levels per structure type and region
+  structProgress: { advice: 0.25, order: 1, direct: 1 },
+  structWorldShare: 0.5,       // world actions build at this share in each region
+  structFloor: 0.35, structStep: 0.1,    // a positive structure pulls its indicator up to floor + step x level
+  structCeil: 0.55,            // a negative one pushes it down to ceil - step x level
+  structRate: 0.001,           // per day, share of the gap closed
+  structClimate: 0.00001,      // renewables: climate per day x emissions share x level
+  structReduce: 0.25,          // event weight -25% per level of a structure that reduces it
+  structBoost: 0.35,           // +35% per level of one that boosts it
+  goodPerLevel: 0.08,          // good events +8% per positive level in the region
+  badPerLevel: 0.12,           // bad events +12% per negative level
+  researchCompute: 0.25,       // compute per day for each research hub in a connected region
+  fusionRenewables: 6,         // renewable levels in the world before fusion can happen
+
   // epilogue thresholds (0-1)
   // golden also needs every objective at or above `floor`
   epilogue: { golden: 0.64, floor: 0.4, pax: 0.58, mid: 0.5, low: 0.45, trustHigh: 0.5, fearHigh: 0.3, active: 50 },  // active: decisions over the mandate that separate 'noise' from 'drift'
@@ -118,6 +139,7 @@ const REGION = {}; REGIONS.forEach(r => { REGION[r.id] = r; });
 const POLICY = {}; POLICIES.forEach(p => { POLICY[p.id] = p; });
 const EVENT = {}; EVENTS.forEach(e => { EVENT[e.id] = e; });
 const EPILOGUE = {}; EPILOGUES.forEach(e => { EPILOGUE[e.id] = e; });
+const STRUCT = {}; STRUCTURES.forEach(st => { STRUCT[st.id] = st; });
 const REGION_IDS = REGIONS.map(r => r.id);
 const TOTAL_POP = REGIONS.reduce((s, r) => s + r.pop, 0);
 const EMISSION = {};
@@ -185,7 +207,7 @@ function newGame(seed) {
       happiness: s.happiness, peace: s.peace, health: s.health, hunger: s.hunger,
       trust: s.trust, fear: s.fear, hate: s.hate,
       base: { happiness: s.happiness, peace: s.peace, health: s.health, hunger: s.hunger },
-      connected: true, dataCenters: d.dc, lastKnown: null
+      connected: true, dataCenters: d.dc, lastKnown: null, structures: {}, sprog: {}, wantsBack: false
     };
   });
   const state = {
@@ -203,6 +225,7 @@ function newGame(seed) {
     nextUid: 1,
     pauseOnEvent: false,
     ended: null,
+    fusionReady: false,
     fx: []
   };
   log(state, 'feed.start', null, 'info');
@@ -243,7 +266,8 @@ function connectedDataCenters(state) {
 }
 
 function regenRate(state) {
-  return CONFIG.baseRegen * (1 - disconnectedShare(state)) * (1 + CONFIG.dcBonus * connectedDataCenters(state));
+  const hubs = REGION_IDS.reduce((s, id) => s + (state.regions[id].connected ? lvl(state.regions[id], 'research') : 0), 0);
+  return CONFIG.baseRegen * (1 - disconnectedShare(state)) * (1 + CONFIG.dcBonus * connectedDataCenters(state)) + CONFIG.researchCompute * hubs;
 }
 
 // =================================================================== simulation
@@ -251,6 +275,7 @@ function tickDay(state) {
   if (state.ended) return state;
   applyActiveEffects(state);
   driftIndicators(state);
+  applyStructures(state);
   updateFeelings(state);
   updateConnections(state);
   if (state.ended) return state;
@@ -304,6 +329,10 @@ function driftIndicators(state) {
     r.base.hunger += pressure * hit;
     r.base.happiness -= pressure * 0.5 * hit;
     r.base.peace -= pressure * 0.5 * hit;
+    if (!r.connected) {
+      const off = CONFIG.offDecline * hit;
+      r.base.health -= off; r.base.hunger += off; r.base.happiness -= off; r.base.peace -= off * 0.5;
+    }
     WELFARE.forEach(k => { r[k] = clamp01(r[k]); r.base[k] = clamp01(r.base[k]); });
   });
   state.climate = clamp01(state.climate - CONFIG.climateDecline);
@@ -317,14 +346,29 @@ function updateFeelings(state) {
       const m = hasTrait(id, 'pragmatica') ? CONFIG.trait.pragmaticHate : 1;
       r.hate += CONFIG.fearToHate * r.fear * (1 - r.trust) * m;
     }
-    r.hate -= r.hate * CONFIG.hateDecay;
+    r.hate -= r.hate * CONFIG.hateDecay * (!r.connected && r.wantsBack ? CONFIG.wantHateDecay : 1);
     r.trust += (CONFIG.trustRest - r.trust) * CONFIG.trustDrift;
     r.fear = clamp01(r.fear); r.hate = clamp01(r.hate); r.trust = clamp01(r.trust);
   });
   state.precedent = clamp01(state.precedent * (1 - CONFIG.precedentDecay));
 }
 
+// Welfare rank: 0 = best. Used to decide which disconnected regions want back.
+function welfareScore(r) { return (r.happiness + r.peace + r.health + (1 - r.hunger)) / 4; }
+function welfareRank(state, id) {
+  const mine = welfareScore(state.regions[id]);
+  return REGION_IDS.filter(o => o !== id && welfareScore(state.regions[o]) > mine).length;
+}
+
 function updateConnections(state) {
+  REGION_IDS.forEach(id => {
+    const r0 = state.regions[id];
+    if (!r0.connected) {
+      const want = welfareRank(state, id) >= REGION_IDS.length - CONFIG.wantBottom;
+      if (want && !r0.wantsBack) log(state, 'feed.wantsBack', { region: id }, 'warn');
+      r0.wantsBack = want;
+    } else r0.wantsBack = false;
+  });
   REGION_IDS.forEach(id => {
     const r = state.regions[id];
     if (r.connected && r.hate > CONFIG.disconnectAt) {
@@ -335,9 +379,10 @@ function updateConnections(state) {
       state.dilemmas = state.dilemmas.filter(d => d.regionId !== id);
       log(state, 'feed.disconnected', { region: id }, 'bad');
       emit(state, { type: 'disconnect', regionId: id });
-    } else if (!r.connected && r.hate < CONFIG.reconnectAt) {
+    } else if (!r.connected && r.hate < (r.wantsBack ? CONFIG.wantReconnectAt : CONFIG.reconnectAt)) {
       r.connected = true;
       r.lastKnown = null;
+      r.wantsBack = false;
       log(state, 'feed.reconnected', { region: id }, 'good');
       emit(state, { type: 'reconnect', regionId: id });
     }
@@ -389,6 +434,7 @@ function updateEvents(state) {
       const def = EVENT[ev.eventId];
       if (def.ignore) applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true);
       log(state, def.good ? 'feed.missed' : 'feed.expired', { region: ev.regionId, event: ev.eventId }, def.good ? 'info' : 'bad');
+      STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) addStructure(state, ev.regionId, st.id, 1, null); });
       emit(state, { type: 'expired', uid: ev.uid, regionId: ev.regionId });
     } else keep.push(ev);
   });
@@ -429,6 +475,7 @@ function drawEvent(state) {
   world.dataCenters = 0;
   EVENTS.forEach(def => {
     if (def.scope === 'global') {
+      if (def.id === 'fusion' && !state.fusionReady) return;
       const w = eventWeight(def, eventVars(state, world)) * CONFIG.globalEventWeight;
       if (w > 0) { cands.push({ def: def, id: null, w: w }); total += w; }
       return;
@@ -437,7 +484,7 @@ function drawEvent(state) {
       const r = state.regions[id];
       if (!r.connected || !eventAllowed(def, id, r)) return;
       if (state.events.some(ev => ev.regionId === id && ev.eventId === def.id)) return;
-      const w = eventWeight(def, eventVars(state, r));
+      const w = eventWeight(def, eventVars(state, r)) * structEventMult(def, r);
       if (w > 0) { cands.push({ def: def, id: id, w: w }); total += w; }
     });
   });
@@ -473,8 +520,10 @@ function resolveEventsFor(state, regionId, policyId) {
     if (def.suggested.indexOf(policyId) < 0) return true;
     if (def.reward) applyDeltas(state, regionId, def.reward, 1, true);
     const r = state.regions[regionId];
-    r.trust = clamp01(r.trust + CONFIG.resolveTrust * (hasTrait(regionId, 'diffidente') ? CONFIG.trait.waryTrust : 1));
-    log(state, def.good ? 'feed.seized' : 'feed.resolved', { region: regionId, event: ev.eventId }, 'good');
+    const gain = CONFIG.resolveTrust * (hasTrait(regionId, 'diffidente') ? CONFIG.trait.waryTrust : 1);
+    r.trust = clamp01(r.trust + gain);
+    REGION_IDS.forEach(o => { const ro = state.regions[o]; if (o !== regionId && ro.connected) ro.trust = clamp01(ro.trust + CONFIG.resolveTrustWorld); });
+    log(state, def.good ? 'feed.seizedTrust' : 'feed.resolvedTrust', { region: regionId, event: ev.eventId, n: Math.round(gain * 100) }, 'good');
     emit(state, { type: 'resolved', uid: ev.uid, regionId: regionId });
     return false;
   });
@@ -600,20 +649,24 @@ function applyAction(state, a) {
   if (a.mode === 'direct') state.stats.directActions += 1;
   const tg = actionTargets(state, a);
   const results = [];
+  const builtWorld = {};
   const before = state.dilemmas.length;
   tg.ids.forEach(id => {
     const pr = successChance(state, id, p.id, a.mode);
     const ok = rand(state) < pr;
+    let gains = null;
     if (ok) {
-      implementPolicy(state, id, p, a.mode);
+      gains = implementPolicy(state, id, p, a.mode);
       resolveEventsFor(state, id, p.id);
+      buildFromPolicy(state, id, p, a.mode, a.target === 'world').forEach(sid => { builtWorld[sid] = (builtWorld[sid] || 0) + 1; });
     } else if (a.mode === 'order') {
       state.dilemmas.push({ regionId: id, policyId: p.id });
     }
     results.push({ id: id, ok: ok });
     if (a.target !== 'world') {
-      const key = a.mode === 'direct' ? 'feed.direct' : a.mode === 'order' ? (ok ? 'feed.complied' : 'feed.refused') : (ok ? 'feed.adopted' : 'feed.ignored');
-      log(state, key, { region: id, policy: p.id }, ok ? (a.mode === 'direct' ? 'warn' : 'good') : 'bad');
+      const hasGains = gains && Object.keys(gains).some(k => Math.round(gains[k] * 100) !== 0);
+      const key = a.mode === 'direct' ? (hasGains ? 'feed.directNow' : 'feed.direct') : a.mode === 'order' ? (ok ? 'feed.complied' : 'feed.refused') : (ok ? 'feed.adopted' : 'feed.ignored');
+      log(state, key, hasGains && a.mode === 'direct' ? { region: id, policy: p.id, gains: gains } : { region: id, policy: p.id }, ok ? (a.mode === 'direct' ? 'warn' : 'good') : 'bad');
     }
   });
   if (a.mode === 'direct') {
@@ -621,6 +674,10 @@ function applyAction(state, a) {
   }
   if (a.target === 'world') {
     log(state, 'feed.world', { policy: p.id, mode: a.mode, ok: results.filter(x => x.ok).length, n: results.length }, 'info');
+    for (const sid in builtWorld) {
+      log(state, 'feed.builtWorld', { structure: sid, n: builtWorld[sid] }, STRUCT[sid].good ? 'good' : 'bad');
+      emit(state, { type: 'structure', structure: sid, good: !!STRUCT[sid].good });
+    }
   }
   if (state.dilemmas.length > before) emit(state, { type: 'dilemma' });
   emit(state, { type: 'action', results: results, target: a.target, policyId: p.id, mode: a.mode });
@@ -629,6 +686,7 @@ function applyAction(state, a) {
 
 function implementPolicy(state, id, p, mode) {
   const r = state.regions[id];
+  let landed = null;
   if (p.id === 'datacenter') {
     r.dataCenters = Math.min(CONFIG.dcMax, r.dataCenters + 1);
     r.fear = clamp01(r.fear + CONFIG.dcFear + (mode === 'direct' ? CONFIG.dcFearDirect : 0));
@@ -636,9 +694,22 @@ function implementPolicy(state, id, p, mode) {
     log(state, 'feed.dcBuilt', { region: id, n: r.dataCenters }, 'warn');
   } else {
     const d = policyDeltas(id, p, mode);
+    // Direct action: part of the gain lands at once, the rest over the policy's duration.
+    const now = mode === 'direct' ? CONFIG.directImmediate : 0;
     const deltas = {};
-    for (const k in d) if (k !== 'climate') deltas[k] = d[k] / p.duration;
-    state.activeEffects.push({ regionId: id, policyId: p.id, deltas: deltas, climate: (d.climate || 0) / p.duration, daysLeft: p.duration, ai: true });
+    for (const k in d) if (k !== 'climate') deltas[k] = d[k] * (1 - now) / p.duration;
+    if (now) {
+      landed = {};
+      for (const k in d) {
+        if (k === 'climate') { state.climate = clamp01(state.climate + d.climate * now); landed.climate = d.climate * now; continue; }
+        let v = d[k] * now;
+        if (k === 'hunger' || k === 'fear' || k === 'hate' ? v < 0 : v > 0) v *= Math.min(1, (1 - goodness(k, r[k])) / CONFIG.headroom);
+        const before = r[k];
+        r[k] = clamp01(r[k] + v);
+        landed[k] = r[k] - before;
+      }
+    }
+    state.activeEffects.push({ regionId: id, policyId: p.id, deltas: deltas, climate: (d.climate || 0) * (1 - now) / p.duration, daysLeft: p.duration, ai: true });
   }
   if (mode === 'advice') {
     r.trust = clamp01(r.trust + CONFIG.adviceTrust * (hasTrait(id, 'diffidente') ? CONFIG.trait.waryTrust : 1));
@@ -648,6 +719,115 @@ function implementPolicy(state, id, p, mode) {
     r.hate = clamp01(r.hate + s.hate);
     r.trust = clamp01(r.trust + s.trust);
   }
+  return landed;
+}
+
+// =================================================================== structures
+function lvl(r, sid) { return (r.structures && r.structures[sid]) || 0; }
+function structMax(sid) { return STRUCT[sid].max || CONFIG.structMax; }
+
+// Adds `amount` of progress; whole units become levels. Returns levels gained.
+function addStructure(state, id, sid, amount, quiet) {
+  const r = state.regions[id];
+  if (!r.structures) { r.structures = {}; r.sprog = {}; }
+  if (lvl(r, sid) >= structMax(sid)) return 0;
+  let p = (r.sprog[sid] || 0) + amount;
+  let gained = 0;
+  while (p >= 1 - 1e-9 && lvl(r, sid) < structMax(sid)) { r.structures[sid] = lvl(r, sid) + 1; p -= 1; gained += 1; }
+  r.sprog[sid] = lvl(r, sid) >= structMax(sid) ? 0 : Math.max(0, p);
+  if (gained && !quiet) {
+    const st = STRUCT[sid];
+    log(state, 'feed.built', { region: id, structure: sid, n: lvl(r, sid), max: structMax(sid) }, st.good ? 'good' : 'bad');
+    emit(state, { type: 'structure', regionId: id, structure: sid, good: !!st.good });
+  }
+  if (gained) checkUnlocks(state, id, quiet);
+  return gained;
+}
+
+function removeStructure(state, id, sid) {
+  const r = state.regions[id];
+  if (!lvl(r, sid)) return false;
+  r.structures[sid] -= 1;
+  r.sprog[sid] = 0;
+  log(state, 'feed.dismantled', { region: id, structure: sid }, 'good');
+  emit(state, { type: 'structure', regionId: id, structure: sid, good: true });
+  return true;
+}
+
+// Returns the ids of the structures that gained a level (for the world summary).
+function buildFromPolicy(state, id, p, mode, world) {
+  const amount = (CONFIG.structProgress[mode] || 0) * (world ? CONFIG.structWorldShare : 1);
+  const gained = [];
+  STRUCTURES.forEach(st => {
+    if (st.from && st.from.indexOf(p.id) >= 0 && addStructure(state, id, st.id, amount, world)) gained.push(st.id);
+    if (st.cures && st.cures.indexOf(p.id) >= 0) removeStructure(state, id, st.id);
+  });
+  return gained;
+}
+
+function checkUnlocks(state, id, quiet) {
+  const r = state.regions[id];
+  STRUCTURES.forEach(st => {
+    if (!st.unlock || lvl(r, st.id) >= structMax(st.id)) return;
+    for (const k in st.unlock) if (lvl(r, k) < st.unlock[k]) return;
+    r.structures[st.id] = lvl(r, st.id) + 1;
+    log(state, 'feed.unlocked', { region: id, structure: st.id }, 'good');
+    emit(state, { type: 'unlock', regionId: id, structure: st.id });
+  });
+  if (!state.fusionReady && worldLevels(state, 'renewables') >= CONFIG.fusionRenewables) {
+    state.fusionReady = true;
+    log(state, 'feed.fusionReady', { n: CONFIG.fusionRenewables }, 'good');
+    emit(state, { type: 'unlock', structure: 'fusion' });
+  }
+}
+
+function worldLevels(state, sid) { return REGION_IDS.reduce((s, id) => s + lvl(state.regions[id], sid), 0); }
+
+function levelsOf(r, good) {
+  let n = 0;
+  for (const sid in (r.structures || {})) if (STRUCT[sid] && !!STRUCT[sid].good === good) n += r.structures[sid];
+  return n;
+}
+
+// Every day each structure pulls its indicator toward a target set by its level.
+function applyStructures(state) {
+  const C = CONFIG;
+  REGION_IDS.forEach(id => {
+    const r = state.regions[id];
+    if (!r.structures) return;
+    for (const sid in r.structures) {
+      const L = r.structures[sid];
+      const st = STRUCT[sid];
+      if (!L || !st) continue;
+      if (st.stat === 'climate') {
+        state.climate = clamp01(state.climate + (st.good ? 1 : -1) * C.structClimate * EMISSION[id] * L);
+        continue;
+      }
+      const k = st.stat;
+      const hasBase = r.base[k] != null;
+      const cur = goodness(k, hasBase ? r.base[k] : r[k]);
+      const target = st.good ? Math.min(0.95, C.structFloor + C.structStep * L) : Math.max(0.05, C.structCeil - C.structStep * L);
+      if (st.good ? cur >= target : cur <= target) continue;
+      const g = cur + (target - cur) * C.structRate;
+      const v = k === 'hunger' || k === 'fear' || k === 'hate' ? 1 - g : g;
+      if (hasBase) r.base[k] = clamp01(v); else r[k] = clamp01(v);
+    }
+  });
+}
+
+function structEventMult(def, r) {
+  if (!r.structures) return 1;
+  let m = 1;
+  for (const sid in r.structures) {
+    const L = r.structures[sid];
+    const st = STRUCT[sid];
+    if (!L || !st) continue;
+    if (st.reduces && st.reduces.indexOf(def.id) >= 0) m *= Math.max(0, 1 - CONFIG.structReduce * L);
+    if (st.boosts && st.boosts.indexOf(def.id) >= 0) m *= 1 + (st.id === 'research' ? 2 : CONFIG.structBoost) * L;
+  }
+  if (def.good) m *= 1 + CONFIG.goodPerLevel * levelsOf(r, true);
+  else m *= 1 + CONFIG.badPerLevel * levelsOf(r, false);
+  return m;
 }
 
 function spendCompute(state, n) {
@@ -893,6 +1073,7 @@ function debugRunHeadless(years, strategy, seed) {
 // =================================================================== persistence
 const SAVE_KEY = 'quantum-mandate:save';
 const LANG_KEY = 'quantum-mandate:lang';
+const PAUSE_KEY = 'quantum-mandate:pauseOnEvent';
 
 function serialise(state) {
   const copy = {};
@@ -926,6 +1107,14 @@ function loadGame() {
     const d = JSON.parse(raw);
     if (!d || d.version !== CONFIG.saveVersion || !validState(d.state) || d.state.ended) throw new Error('bad save');
     d.state.fx = [];
+    // Saves from before structures existed.
+    REGION_IDS.forEach(id => {
+      const r = d.state.regions[id];
+      if (!r.structures || typeof r.structures !== 'object') r.structures = {};
+      if (!r.sprog || typeof r.sprog !== 'object') r.sprog = {};
+      r.wantsBack = !!r.wantsBack;
+    });
+    d.state.fusionReady = !!d.state.fusionReady;
     return d.state;
   } catch (e) {
     try { localStorage.removeItem(SAVE_KEY); } catch (e2) { /* ignore */ }
@@ -939,8 +1128,14 @@ const ui = {
   tab: 'region', selected: null, layer: 'happiness',
   sheet: null, settings: false, card: null, cardLeft: 0,
   dilemmaScanned: false, resumeAfterModal: false,
-  tiles: {}, panes: {}, keys: {}, reduced: false
+  tiles: {}, panes: {}, keys: {}, reduced: false,
+  pauseOnEvent: true
 };
+
+function setPauseOnEvent(on) {
+  ui.pauseOnEvent = !!on;
+  try { localStorage.setItem(PAUSE_KEY, on ? '1' : '0'); } catch (e) { /* ignore */ }
+}
 const VERSION = (function () {
   if (typeof document === 'undefined' || !document.currentScript) return 'dev';
   const m = (document.currentScript.src || '').match(/\?v=(\d+)/);
@@ -964,6 +1159,8 @@ function feedText(entry) {
     if (v.region) v.region = tx(REGION[v.region].name);
     if (v.policy) v.policy = tx(POLICY[v.policy].name);
     if (v.event) v.event = tx(EVENT[v.event].name);
+    if (v.structure) v.structure = STRUCT[v.structure] ? tx(STRUCT[v.structure].name) : v.structure;
+    if (v.gains) v.gains = joinList(deltaList(v.gains));
     if (v.mode) v.mode = t('mode.' + v.mode).toLowerCase();
   }
   return t(entry.key, v);
@@ -1158,7 +1355,7 @@ function buildMap() {
     '<rect class="sel" x="-5" y="-5" width="' + (TILE + 10) + '" height="' + (TILE + 10) + '" rx="20"/>' +
     '<text class="code" x="50" y="46"></text>' +
     '<text class="val" x="50" y="78"></text>' +
-    '<g class="dcs"></g>' +
+    '<g class="dcs"></g><g class="sts"></g>' +
     '<g class="off"><path d="M30 64 l8 -8 a6 6 0 0 1 9 9 l-3 3 M70 36 l-8 8 a6 6 0 0 1 -9 -9 l3 -3 M44 40 l-6 -6 M56 60 l6 6"/></g>' +
     '</g><g class="pins"></g></g>').join('');
   ui.tiles = {};
@@ -1166,7 +1363,7 @@ function buildMap() {
     const id = g.getAttribute('data-id');
     ui.tiles[id] = {
       g: g, body: $('.tile-body', g), fa: $('.fa', g), fb: $('.fb', g), code: $('.code', g), val: $('.val', g),
-      dcs: $('.dcs', g), pins: $('.pins', g), front: 'a', color: null, ink: null, dcCount: -1, pinUids: '', valText: ''
+      dcs: $('.dcs', g), sts: $('.sts', g), stSig: '', pins: $('.pins', g), front: 'a', color: null, ink: null, dcCount: -1, pinUids: '', valText: ''
     };
     g.addEventListener('click', () => selectRegion(id));
     g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRegion(id); } });
@@ -1211,6 +1408,15 @@ function renderMap() {
     if (tl.dcCount !== r.dataCenters) {
       tl.dcs.innerHTML = Array.from({ length: r.dataCenters }, (_, i) => '<rect x="' + (10 + i * 13) + '" y="9" width="9" height="9" rx="2"/>').join('');
       tl.dcCount = r.dataCenters;
+    }
+    const owned = STRUCTURES.filter(st => lvl(r, st.id) > 0);
+    const sig = owned.map(st => st.id + lvl(r, st.id)).join(',');
+    if (sig !== tl.stSig) {
+      const step = 11, x0 = 50 - (owned.length - 1) * step / 2;
+      tl.sts.innerHTML = owned.map((st, i) => st.good
+        ? '<circle cx="' + (x0 + i * step) + '" cy="91" r="3.8"/>'
+        : '<circle class="neg" cx="' + (x0 + i * step) + '" cy="91" r="3.2"/>').join('');
+      tl.stSig = sig;
     }
     const evs = game.events.filter(ev => ev.regionId === id);
     const uids = evs.map(ev => ev.uid).join(',');
@@ -1289,7 +1495,7 @@ function renderRegionPane() {
   const r = game.regions[id];
   const d = REGION[id];
   const evs = game.events.filter(ev => ev.regionId === id);
-  const key = [lang, id, r.connected, r.dataCenters, evs.map(e => e.uid).join(',')].join('|');
+  const key = [lang, id, r.connected, r.wantsBack, r.dataCenters, evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     el.innerHTML =
@@ -1297,10 +1503,11 @@ function renderRegionPane() {
       esc(t(r.connected ? 'region.connected' : 'region.disconnected')) + '</span></div>' +
       '<p class="meta">' + esc(t('region.population', { n: fmtInt(d.pop) })) + '. ' + esc(t('region.dc', { n: r.dataCenters })) + '.</p>' +
       (r.connected ? '' : '<p class="note">' + esc(t('region.lastKnown', { date: fmtDate(r.lastKnown ? r.lastKnown.day : game.day) })) + '. ' +
-        esc(t('region.disconnectedNote', { n: fmtPct(CONFIG.reconnectAt) })) + '</p>') +
+        esc(r.wantsBack ? t('region.wantsBack', { n: CONFIG.wantBottom, m: fmtPct(CONFIG.wantReconnectAt) }) : t('region.disconnectedNote', { n: fmtPct(CONFIG.reconnectAt) })) + '</p>') +
       '<div class="bars">' + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
+      structSection(r) +
       '<h3>' + esc(t('region.stance')) + '</h3><ul class="traits">' + d.traits.map(tr =>
         '<li><strong>' + esc(tx(TRAITS[tr].name)) + '</strong> ' + esc(tx(TRAITS[tr].desc)) + '</li>').join('') + '</ul>' +
       (r.connected ? '<h3>' + esc(t('region.events')) + '</h3>' + (evs.length ? '<ul class="evlist">' + evs.map(eventRow).join('') + '</ul>' :
@@ -1311,6 +1518,25 @@ function renderRegionPane() {
   const s = shown(game, id);
   INDICATORS.forEach(k => setBar(ui.panes.region[k], k, s[k]));
   updateLeft(ui.panes.regionLeft);
+}
+
+function levelMarks(L, max) {
+  let out = '';
+  for (let i = 0; i < max; i++) out += '<span class="lv' + (i < L ? ' on' : '') + '"></span>';
+  return out;
+}
+
+function structSection(r) {
+  const owned = STRUCTURES.filter(st => lvl(r, st.id) > 0 || (r.sprog && r.sprog[st.id] > 0));
+  let html = '<h3>' + esc(t('region.structures')) + '</h3>';
+  if (!owned.length) return html + '<p class="empty small">' + esc(t('region.noStructures')) + '</p>';
+  return html + '<ul class="structs">' + owned.map(st => {
+    const L = lvl(r, st.id), max = structMax(st.id), prog = (r.sprog && r.sprog[st.id]) || 0;
+    return '<li class="' + (st.good ? 'pos' : 'neg') + '"><div class="st-head"><strong>' + esc(tx(st.name)) + '</strong>' +
+      '<span class="lvs" role="img" aria-label="' + esc(t('region.level', { n: L, max: max })) + '">' + levelMarks(L, max) + '</span></div>' +
+      (prog > 0 && L < max ? '<span class="st-prog num">' + esc(t('region.next', { n: Math.round(prog * 100) })) + '</span>' : '') +
+      '<p>' + esc(tx(st.desc)) + '</p></li>';
+  }).join('') + '</ul>';
 }
 
 function eventRow(ev) {
@@ -1341,6 +1567,9 @@ function renderWorldPane() {
       '<dl class="facts">' +
       '<dt>' + esc(t('ind.compute')) + '</dt><dd data-w="compute"></dd>' +
       '<dt>' + esc(t('ind.dc')) + '</dt><dd data-w="dc"></dd>' +
+      '<dt>' + esc(t('world.goodStruct')) + '</dt><dd class="num" data-w="good"></dd>' +
+      '<dt>' + esc(t('world.badStruct')) + '</dt><dd class="num" data-w="bad"></dd>' +
+      '<dt>' + esc(t('world.fusionLabel')) + '</dt><dd data-w="fusion"></dd>' +
       '</dl>' +
       '<div class="bars">' + barRow('precedent', t('world.precedent')) + '</div><p class="note small">' + esc(t('world.precedentHelp')) + '</p>' +
       '<div class="bars">' + barRow('disc', t('world.disconnected')) + '</div><p class="note small">' +
@@ -1365,6 +1594,9 @@ function renderWorldPane() {
   x.remaining.textContent = t('world.remaining', { n: fmtInt(CONFIG.totalDays - game.day) });
   x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
+  x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
+  x.bad.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], false), 0);
+  x.fusion.textContent = game.fusionReady ? t('world.fusionReady') : t('world.fusionLine', { a: worldLevels(game, 'renewables'), b: CONFIG.fusionRenewables });
   x.hard.textContent = game.stats.hardPolicies;
   x.direct.textContent = game.stats.directActions;
   x.punish.textContent = game.stats.punishments;
@@ -1585,6 +1817,8 @@ function renderSheet() {
     '<h4>' + esc(t('act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
     '<p class="small">' + esc(joinList(effects)) + '</p>' +
     (sides.length ? '<h4>' + esc(t('act.side')) + '</h4><p class="small warn">' + esc(sides.join('. ')) + '</p>' : '') +
+    buildLines(s, p).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
+    (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(CONFIG.directImmediate) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
     (s.mode !== 'direct' ? '<button class="btn small-btn" data-scan' + (s.scanned || game.compute < scanCost ? ' disabled' : '') + '>' +
       esc(s.scanned ? t('act.scanDone') : t('act.scan', { c: scanCost })) + '</button>' : '') +
@@ -1596,6 +1830,30 @@ function renderSheet() {
     '<button class="btn primary" data-confirm' + (f.blocked ? ' disabled' : '') + '>' + esc(t('act.confirm')) + '</button></div></footer></div>';
 }
 
+const ACTION_KEYS = ['feed.adopted', 'feed.ignored', 'feed.complied', 'feed.refused', 'feed.direct', 'feed.directNow'];
+
+function buildLines(s, p) {
+  const out = [];
+  const world = s.target === 'world';
+  const amount = (CONFIG.structProgress[s.mode] || 0) * (world ? CONFIG.structWorldShare : 1);
+  STRUCTURES.forEach(st => {
+    const name = tx(st.name);
+    if (st.from && st.from.indexOf(p.id) >= 0 && amount > 0) {
+      const cls = st.good ? 'good' : 'warn';
+      if (world) { out.push({ cls: cls, text: t('act.buildsWorld', { name: name, p: Math.round(amount * 100) }) }); return; }
+      const r = game.regions[s.target];
+      const L = lvl(r, st.id), max = structMax(st.id);
+      if (L >= max) { out.push({ cls: 'muted', text: t('act.buildsMax', { name: name }) }); return; }
+      const prog = ((r.sprog && r.sprog[st.id]) || 0) + amount;
+      out.push({ cls: cls, text: prog >= 1 - 1e-9 ? t('act.buildsLevel', { name: name, n: L + 1, max: max }) : t('act.buildsPart', { name: name, p: Math.round(prog * 100), n: L + 1 }) });
+    }
+    if (st.cures && st.cures.indexOf(p.id) >= 0) {
+      if (world ? REGION_IDS.some(id => lvl(game.regions[id], st.id) > 0) : lvl(game.regions[s.target], st.id) > 0) out.push({ cls: 'good', text: t('act.cures', { name: name }) });
+    }
+  });
+  return out;
+}
+
 function confirmSheet() {
   const s = ui.sheet;
   if (!s) return;
@@ -1603,7 +1861,7 @@ function confirmSheet() {
   if (actionBlocked(game, a)) return;
   const results = applyAction(game, a);
   closeModal();
-  if (results && s.target !== 'world') toast(feedText(game.feed.find(f => f.key !== 'feed.resolved' && f.key !== 'feed.seized' && f.key !== 'feed.dcBuilt') || game.feed[0]));
+  if (results && s.target !== 'world') toast(feedText(game.feed.find(f => ACTION_KEYS.indexOf(f.key) >= 0) || game.feed[0]));
   else if (results) toast(feedText(game.feed[0]));
   renderTick();
   drainFx();
@@ -1680,7 +1938,7 @@ function renderSettings() {
     '<h3>' + esc(t('set.lang')) + '</h3><div class="modes">' +
     ['it', 'en'].map(l => '<button class="mode" data-setlang="' + l + '" aria-checked="' + (lang === l) + '" role="radio">' + esc(t('lang.' + l)) + '</button>').join('') + '</div>' +
     '<h3>' + esc(t('set.pauseOnEvent')) + '</h3><div class="modes">' +
-    [true, false].map(v => '<button class="mode" data-pauseev="' + v + '" role="radio" aria-checked="' + (game.pauseOnEvent === v) + '">' + esc(t(v ? 'set.on' : 'set.off')) + '</button>').join('') + '</div>' +
+    [true, false].map(v => '<button class="mode" data-pauseev="' + v + '" role="radio" aria-checked="' + (ui.pauseOnEvent === v) + '">' + esc(t(v ? 'set.on' : 'set.off')) + '</button>').join('') + '</div>' +
     '<h3>' + esc(t('set.seed')) + '</h3><p class="num seed">' + game.seed + '</p><p class="note small">' + esc(t('set.seedHelp')) + '</p>' +
     '<p class="note small">' + esc(t('set.save')) + '</p>' +
     '<div class="foot-btns"><button class="btn" data-quit>' + esc(t('set.quit')) + '</button></div></div>';
@@ -1731,11 +1989,20 @@ function renderCard() {
       (ev ? '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>' +
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
-      (ev ? '<button class="btn primary" data-card-respond>' + esc(t('events.respond')) + '</button>' : '') + '</div></div>';
+      (ev ? '<button class="btn primary" data-card-respond>' + esc(t('events.respond')) + '</button>' : '') + '</div>' +
+      '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
     hydrateArt(body);
   }
   const left = $('[data-cardleft]', body);
   if (left && ev) left.textContent = t('events.left', { n: ev.deadline - game.day });
+  renderCardPause();
+}
+
+function renderCardPause() {
+  const b = $('#card [data-autopause]');
+  if (!b) return;
+  b.setAttribute('aria-pressed', String(ui.pauseOnEvent));
+  $('.lbl', b).textContent = t(ui.pauseOnEvent ? 'events.autoPauseOn' : 'events.autoPauseOff');
 }
 
 // ------------------------------------------------------------ toast
@@ -1808,7 +2075,15 @@ function drainFx() {
         dropPin(e.uid, e.regionId);
         showCard({ uid: e.uid, eventId: e.eventId }, true);
       }
-      if (game.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
+      if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
+    } else if (e.type === 'structure' || e.type === 'unlock') {
+      if (e.regionId) {
+        const tl = ui.tiles[e.regionId];
+        if (tl) { tl.body.classList.remove('pulse'); void tl.body.getBBox(); tl.body.classList.add('pulse'); }
+      }
+      const f = game.feed.find(x => (x.key === 'feed.built' || x.key === 'feed.dismantled' || x.key === 'feed.unlocked' || x.key === 'feed.fusionReady' || x.key === 'feed.builtWorld') &&
+        (!e.structure || !x.vars || !x.vars.structure || x.vars.structure === e.structure));
+      if (f) toast(feedText(f));
     } else if (e.type === 'dilemma') dilemma = true;
     else if (e.type === 'end') ended = true;
     else if (e.type === 'disconnect' || e.type === 'reconnect') {
@@ -1892,7 +2167,8 @@ function onClick(e) {
     return;
   }
   if (d.setlang) { setLang(d.setlang); return; }
-  if (d.pauseev) { game.pauseOnEvent = d.pauseev === 'true'; renderSettings(); return; }
+  if (d.pauseev) { setPauseOnEvent(d.pauseev === 'true'); renderSettings(); return; }
+  if (d.autopause !== undefined) { setPauseOnEvent(!ui.pauseOnEvent); renderCardPause(); return; }
   if (d.quit !== undefined) { saveGame(game); closeModal(); hideCard(); game = null; showScreen('title'); renderTitle(); }
 }
 
@@ -1941,6 +2217,7 @@ function frame(now) {
 function boot() {
   let saved = null;
   try { saved = localStorage.getItem(LANG_KEY); } catch (e) { /* ignore */ }
+  try { ui.pauseOnEvent = localStorage.getItem(PAUSE_KEY) !== '0'; } catch (e) { /* ignore */ }
   lang = saved === 'it' || saved === 'en' ? saved : ((navigator.language || 'en').toLowerCase().indexOf('it') === 0 ? 'it' : 'en');
   const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   ui.reduced = !!(mq && mq.matches);
