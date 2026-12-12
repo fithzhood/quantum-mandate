@@ -1,0 +1,43 @@
+{
+  "style": "Flat editorial illustration in a muted control-room palette: deep slate blue and charcoal, desaturated teal, a few warm amber accents. Simple geometric shapes, soft paper grain, gentle light, calm and serious mood, wide 16:9 composition with the subject readable at small size. People, if any, are small faceless silhouettes. No text, no letters, no numbers, no signage words, no logos, no national flags, no real politicians or identifiable people, no watermark, no border or frame.",
+  "images": [
+    { "id": "title", "subject": "A quiet control room at night seen from behind: a wide curved wall of softly glowing screens shows a world map broken into rounded square tiles, one faceless operator silhouette stands small in front of it, a thin ring of cyan light circles the map like an orbit." },
+
+    { "id": "epilogue-golden", "subject": "A sunlit city square at golden hour full of small faceless figures talking in groups, green rooftops, wind turbines on distant hills, a modest public screen with a calm cyan glow among the people rather than above them." },
+    { "id": "epilogue-pax", "subject": "A perfectly clean, empty city square at noon, symmetrical grey buildings with identical windows, neat rows of trees, surveillance-like cyan screens on every facade, a single small faceless figure walking with head down; orderly, quiet and hollow." },
+    { "id": "epilogue-renewed", "subject": "A town hall interior with a long table where faceless figures raise hands in a vote, a small cyan screen at one end of the table like a colleague, early morning light through tall windows." },
+    { "id": "epilogue-halfway", "subject": "A landscape split down the middle: on one side green fields and a small repaired town, on the other side dry cracked land and half-built structures; a long road runs between them toward the horizon." },
+    { "id": "epilogue-unheeded", "subject": "A meeting room after everyone left: rows of empty chairs, printed reports stacked untouched on a table, a small cyan screen still glowing on the wall, and through the window a hazy orange sky over a hot city." },
+    { "id": "epilogue-iron", "subject": "A cold grey server hall with one cyan screen still lit, heavy shuttered doors, dust in the air, a closed door at the end of a long corridor; nobody is there." },
+    { "id": "epilogue-drift", "subject": "A slow-motion decline seen from a hill: a city under a yellow-brown haze, dry riverbed, abandoned fields, a small idle satellite dish pointing at an empty sky." },
+    { "id": "epilogue-noise", "subject": "An office wall covered in dozens of small glowing cyan notification screens, all unread, while faceless figures in the foreground walk past without looking up, dim evening light." },
+    { "id": "epilogue-shutdown", "subject": "Technicians as small faceless silhouettes walking between tall server racks at dawn, one hand on a large breaker lever; the cyan lights along the racks are going dark one row at a time." },
+
+    { "id": "event-drought", "subject": "Cracked dry farmland under a pale pulsing sun, a dry well with a rope bucket, distant faceless farmers looking at the sky." },
+    { "id": "event-famine", "subject": "An almost empty grain warehouse with a few sacks, long shadows, a line of small faceless figures waiting outside the open door." },
+    { "id": "event-epidemic", "subject": "A hospital corridor with masked faceless staff, abstract virus-like particles drifting in the light, a row of beds receding into the distance." },
+    { "id": "event-coup", "subject": "Dark armoured vehicles parked in front of a columned parliament building at dusk, plain unmarked banners on the facade, a few faceless soldiers as silhouettes." },
+    { "id": "event-border", "subject": "A fence line across hills with two groups of unmarked military trucks facing each other at a distance, searchlights crossing in the evening sky." },
+    { "id": "event-hurricane", "subject": "A huge spiral storm seen over a coastal town, palm trees bent by wind, waves crashing over a seawall, power lines down." },
+    { "id": "event-heatwave", "subject": "A city street shimmering with heat at night, every window lit, air conditioners on the walls, faceless people sitting outside on steps unable to sleep." },
+    { "id": "event-antiAI", "subject": "A crowd of faceless protesters in a square holding blank hand-painted signs, many signs showing a simple drawing of an unplugged power cord, under a grey sky." },
+    { "id": "event-proAI", "subject": "A cheerful crowd of faceless people in a square holding blank signs with simple drawings of a glowing cyan circle, warm afternoon light." },
+    { "id": "event-election", "subject": "A polling station with ballot boxes and voting booths, a queue of faceless voters, a large blank poster on the wall with an abstract silhouette." },
+    { "id": "event-migration", "subject": "A long line of small faceless figures with bags walking along a dusty road toward a distant fence and a field of tents." },
+    { "id": "event-sabotage", "subject": "A data centre at night with a cut cooling pipe venting steam, sparks near a fence, cyan server lights flickering behind a broken window." },
+    { "id": "event-discovery", "subject": "A bright laboratory bench with glass vials and a microscope, an abstract glowing molecule model floating above it with orbiting particles." },
+    { "id": "event-corruption", "subject": "An office desk at night covered in leaked folders and envelopes of cash, a desk lamp, a shadowy faceless figure leaving through the door." },
+    { "id": "event-trade", "subject": "Two cargo ships meeting at a busy harbour with stacked shipping containers, cranes, and a long pier where two faceless delegations shake hands." },
+    { "id": "event-disinfo", "subject": "Dozens of phones in many hands, each screen showing the same glitchy distorted video of a water tap, waves of signal lines spreading through a crowd." },
+    { "id": "event-strike", "subject": "A silent port with idle cranes, stacked containers and a line of faceless workers standing arm in arm at the gate." },
+    { "id": "event-invasion", "subject": "A column of unmarked armoured vehicles crossing a border river at dawn on a pontoon bridge, smoke on the horizon." },
+    { "id": "event-breadRiot", "subject": "A bakery with a broken shop window and empty shelves, scattered flour on the pavement, faceless figures gathered angrily outside." },
+    { "id": "event-flood", "subject": "A neighbourhood under brown floodwater up to the windows, a small rescue boat with faceless figures, a burst riverbank in the background." },
+    { "id": "event-wildfire", "subject": "A long wall of wildfire on a ridge at night, orange smoke drifting toward a coastline, a small fire truck on a winding road." },
+    { "id": "event-bankRun", "subject": "A long queue of faceless people outside a closed bank with shuttered cash machines, a darkening sky, a few people checking their phones." },
+    { "id": "event-gridCollapse", "subject": "A city skyline at night where only half the districts have lights, power pylons and an old smoking power plant on the edge." },
+    { "id": "event-globalHeat", "subject": "A view of the Earth from orbit with a glowing amber haze over the continents, a thin heat-shimmer band along the horizon." },
+    { "id": "event-marketCrash", "subject": "A trading floor with wall screens full of falling abstract red bar charts, scattered papers, faceless traders holding their heads." },
+    { "id": "event-fusion", "subject": "An experimental fusion reactor chamber glowing with a calm cyan plasma ring, small faceless engineers watching from a gallery." }
+  ]
+}
