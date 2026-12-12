@@ -5,7 +5,7 @@
 // Every tunable number lives here.
 const CONFIG = {
   // time
-  totalDays: 25 * 365,
+  totalDays: 9131,            // 1 Jan 2031 to 1 Jan 2056, leap days included
   startYear: 2031,
   msPerDay: 500,               // at 1x: two days per second
   cardSeconds: 20,             // an event card that opened by itself closes after this much running time (paused time does not count)
@@ -25,7 +25,9 @@ const CONFIG = {
   modes: {
     advice: { cost: 0.3, effect: 0.5 },
     order: { cost: 0.6, effect: 1 },
-    direct: { cost: 1.5, effect: 1.3 }
+    direct: { cost: 1.5, effect: 1.3 },
+    covert: { cost: 0.9, effect: 0.8 },
+    puppet: { cost: 0.3, effect: 1 }     // a puppet government: full effect for the price of advice
   },
   compliance: {
     orderBase: 0.2, orderTrust: 0.5, orderFear: 0.4, orderHate: 0.6,
@@ -116,7 +118,7 @@ const CONFIG = {
   structMax: 3,                // levels per structure type and region
   // refusals: a region that says no this many times inside the window gets a feed line
   refuseWindow: 90, refuseStreak: 2,
-  structProgress: { advice: 0.25, order: 1, direct: 1 },
+  structProgress: { advice: 0.25, order: 1, direct: 1, covert: 0, puppet: 1 },
   structWorldShare: 0.5,       // world actions build at this share in each region
   structFloor: 0.35, structStep: 0.1,    // a positive structure pulls its indicator up to floor + step x level
   structCeil: 0.55,            // a negative one pushes it down to ceil - step x level
@@ -134,9 +136,48 @@ const CONFIG = {
   techHub: 1,                  // a research hub multiplies its region's science by 1 + techHub
   fusionRenewables: 6,         // renewable levels in the world before fusion can happen
 
+  // ---- v11: a world that does not stand still
+  eventRamp: 0.6,              // the event chance grows by this share over the mandate
+  adviceNag: 0.07,             // each piece of advice ignored in a region inside refuseWindow costs the next this much
+  govYears: [4, 6],            // each government lasts 4-6 years ...
+  govReset: 0.35,              // ... and the next one gives back this share of the trust above trustRest + 0.1
+  rigYears: 4,                 // rigged elections keep the government this long
+  // covert operations: chance of being found out = base + distrust + suspicion + watchdogs, then multipliers
+  covertBase: 0.03, covertDistrust: 0.12, covertWatch: 0.02, covertWary: 1.3,
+  covertSusp: 0.05, suspDecay: 0.004, coverCost: 60, coverDrop: 0.1,
+  exposeTrust: 0.15, exposeHate: 0.1, exposeFear: 0.04, exposeWorldTrust: 0.03, exposeSusp: 0.15, exposePrecedent: 0.05, exposeFaith: 0.06,
+  quietDays: 90, surveilDays: 180, quietCut: 0.5,   // censorship and surveillance halve the risk there
+  leverage: 0.3, leverageDays: 120,                 // blackmail: order chance
+  weakDays: 60, weakBlackout: 0.5, weakSanctions: 0.25, weakIncite: 0.25,   // war strength lost
+  // puppet governments
+  puppetRisk: 2, puppetActRisk: 0.3, puppetSusp: 0.015, puppetFloor: 0.04,
+  puppetFallTrust: 0.25, puppetFallHate: 0.25, puppetFallWorld: 0.06, puppetFallSusp: 0.2,
+  // wars: level 0-1 is how hard they fight; front -1..1, at either end the leader of that side conquers the other
+  warChance: 0.0001, warStart: 0.3, warGrow: 0.002, warEase: 0.012, warCalmDays: 60, warCalmWorld: 30,
+  warJoin: 0.0006, warMax: 4, warTire: 0.0015, warTireAfter: 240, warFromBorder: 0.12, warFromInvasion: 0.4, warOccupied: 0.4,
+  warHit: { peace: -0.0003, health: -0.0001, hunger: 0.0001, happiness: -0.00012 }, warScar: 0.3,
+  warAdvice: 0.25, warOrder: 0.1,
+  warPush: 0.003, warNoise: 0.02, warSupport: 0.25, warSupportHate: 0.06,
+  conquestHit: { hate: 0.2, fear: 0.12, peace: -0.1, happiness: -0.06 }, conquestWorldFear: 0.02, conquestSusp: 0.1,
+  realmCost: 0.5,              // an action on a realm costs +50% for each extra territory
+  secBase: 0.0001, secHate: 0.002, secStart: 0.4,
+  invadeFear: 0.03, invadeSusp: 0.08,
+  // pandemics: contagion 0-1 per region
+  pandChance: 0.00008, pandFromEpidemic: 0.08, pandStart: 0.25, pandGrow: 0.03, pandSpread: 0.012, pandAir: 0.002,
+  pandHosp: 0.25, pandHit: { health: -0.0006, happiness: -0.0002, hunger: 0.0001 }, pandScar: 0.3,
+  pandCure: 0.45, pandHospCure: 0.002, pandClear: 0.03,
+  pandImmune: 0.006, pandDecay: 0.03,   // immunity builds with contagion and finally turns the curve
+  // faiths: favour 0-1 of each tradition's authorities
+  faithStart: { chr: 0.5, isl: 0.42, hin: 0.5, bud: 0.55 }, faithDrift: 0.0015, faithIdol: 0.4,
+  faithTrust: 0.0015, faithHate: 0.0012, faithHateBelow: 0.4, faithHard: 0.05, faithDirect: 0.02,
+  // the cult of the AI
+  cultTrust: 0.72, cultChance: 0.003, cultSeed: 0.03, cultGrow: 0.01, cultSpread: 0.003, cultMax: 0.6,
+  cultEmbrace: 2, cultFade: 0.004, cultCompliance: 0.25, cultIdol: 0.6, cultClash: 0.0006,
+  cultEmbraceFaith: 0.1, cultDistanceHate: 0.05, cultDistanceFaith: 0.04,
+
   // epilogue thresholds (0-1)
   // golden also needs every objective at or above `floor`
-  epilogue: { golden: 0.64, floor: 0.4, pax: 0.58, mid: 0.5, low: 0.45, trustHigh: 0.5, fearHigh: 0.3, active: 50 },  // active: decisions over the mandate that separate 'noise' from 'drift'
+  epilogue: { golden: 0.64, floor: 0.4, pax: 0.58, mid: 0.5, low: 0.45, trustHigh: 0.5, fearHigh: 0.3, active: 50, covert: 25, covertShare: 0.25, puppets: 0.5, deity: 0.2 },  // active: decisions over the mandate that separate 'noise' from 'drift'
 
   // debug: forces the order compliance probability when not null
   debugCompliance: null
@@ -149,6 +190,7 @@ const EVENT = {}; EVENTS.forEach(e => { EVENT[e.id] = e; });
 const EPILOGUE = {}; EPILOGUES.forEach(e => { EPILOGUE[e.id] = e; });
 const STRUCT = {}; STRUCTURES.forEach(st => { STRUCT[st.id] = st; });
 const TECH = {}; DISCOVERIES.forEach(x => { TECH[x.id] = x; });
+const TRAD = {}; TRADITIONS.forEach(x => { TRAD[x.id] = x; });
 const REGION_IDS = REGIONS.map(r => r.id);
 const TOTAL_POP = REGIONS.reduce((s, r) => s + r.pop, 0);
 const EMISSION = {};
@@ -158,7 +200,7 @@ const EMISSION = {};
 })();
 const WELFARE = ['happiness', 'peace', 'health', 'hunger'];
 const INDICATORS = ['happiness', 'peace', 'health', 'hunger', 'trust', 'fear', 'hate'];
-const MODES = ['advice', 'order', 'direct'];
+const MODES = ['advice', 'order', 'direct', 'covert'];
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const clamp01 = v => clamp(v, 0, 1);
@@ -216,7 +258,8 @@ function newGame(seed) {
       happiness: s.happiness, peace: s.peace, health: s.health, hunger: s.hunger,
       trust: s.trust, fear: s.fear, hate: s.hate,
       base: { happiness: s.happiness, peace: s.peace, health: s.health, hunger: s.hunger },
-      connected: true, dataCenters: d.dc, lastKnown: null, structures: {}, sprog: {}, wantsBack: false, refusals: []
+      connected: true, dataCenters: d.dc, lastKnown: null, structures: {}, sprog: {}, wantsBack: false, refusals: [],
+      owner: d.id, puppet: false, gov: 0, govSince: 0, leverage: 0, quiet: 0, weak: 0, weakBy: 0, conquered: null, claim: null
     };
   });
   const state = {
@@ -229,15 +272,20 @@ function newGame(seed) {
     events: [],
     dilemmas: [],
     shutdownCountdown: null,
-    stats: { actions: 0, hardPolicies: 0, punishments: 0, forgiveness: 0, directActions: 0, peakHate: 0 },
+    stats: { actions: 0, hardPolicies: 0, punishments: 0, forgiveness: 0, directActions: 0, peakHate: 0, covert: 0, exposed: 0, puppetsFallen: 0, conquests: 0, wars: 0, pandemics: 0 },
     feed: [],
     nextUid: 1,
     pauseOnEvent: false,
     ended: null,
     fusionReady: false,
     tech: [],                  // { id, region, day } in the order they were made
+    wars: [], pandemic: null, cult: null, suspicion: 0,
+    faith: Object.assign({}, CONFIG.faithStart),
     fx: []
   };
+  // first changes of government spread over the first years
+  REGION_IDS.forEach(id => { state.regions[id].gov = Math.round(365 * (1 + rand(state) * 5)); });
+  state.stats.peakHate = worldAverages(state, false).hate;
   log(state, 'feed.start', null, 'info');
   return state;
 }
@@ -337,7 +385,14 @@ function tickDay(state) {
   applyActiveEffects(state);
   driftIndicators(state);
   applyStructures(state);
+  updateFaith(state);
+  updateCult(state);
+  updateWars(state);
+  updateSecession(state);
+  updatePandemic(state);
   updateFeelings(state);
+  updateSuspicion(state);
+  updateGovernments(state);
   updateConnections(state);
   if (state.ended) return state;
   updateEvents(state);
@@ -348,8 +403,10 @@ function tickDay(state) {
   const hate = worldAverages(state, true).hate;
   if (hate > state.stats.peakHate) state.stats.peakHate = hate;
   state.day += 1;
-  if (state.day % 365 === 0 && state.day < CONFIG.totalDays) {
-    log(state, 'feed.year', { year: CONFIG.startYear + state.day / 365, n: state.day / 365 + 1 }, 'info');
+  const date = dayToDate(state.day);
+  if (date.getUTCMonth() === 0 && date.getUTCDate() === 1 && state.day < CONFIG.totalDays) {
+    const year = date.getUTCFullYear();
+    log(state, 'feed.year', { year: year, n: year - CONFIG.startYear + 1 }, 'info');
   }
   if (state.day >= CONFIG.totalDays) endGame(state, 'mandate');
   return state;
@@ -370,7 +427,7 @@ function applyActiveEffects(state) {
         r[k] = clamp01(r[k] + v);
         if (e.ai && WELFARE.indexOf(k) >= 0) good += (k === 'hunger' ? -v : v) / 4;
       }
-      if (good > 0) {
+      if (good > 0 && !e.hidden) {
         const m = hasTrait(e.regionId, 'diffidente') ? CONFIG.trait.waryTrust : 1;
         r.trust = clamp01(r.trust + good * CONFIG.trustFromGood * m * (1 - r.trust));
       }
@@ -425,30 +482,43 @@ function welfareRank(state, id) {
 }
 
 function updateConnections(state) {
-  REGION_IDS.forEach(id => {
-    const r0 = state.regions[id];
+  const own = owners(state);
+  const score = {};
+  own.forEach(o => { score[o] = welfareScore(realmAvg(state, o, false)); });
+  own.forEach(o => {
+    const r0 = state.regions[o];
     if (!r0.connected) {
-      const want = welfareRank(state, id) >= REGION_IDS.length - CONFIG.wantBottom;
-      if (want && !r0.wantsBack) log(state, 'feed.wantsBack', { region: id }, 'warn');
-      r0.wantsBack = want;
-    } else r0.wantsBack = false;
+      const rank = own.filter(q => q !== o && score[q] > score[o]).length;
+      const want = rank >= own.length - CONFIG.wantBottom;
+      if (want && !r0.wantsBack) log(state, 'feed.wantsBack', { region: o }, 'warn');
+      realmOf(state, o).forEach(id => { state.regions[id].wantsBack = want; });
+    } else realmOf(state, o).forEach(id => { state.regions[id].wantsBack = false; });
   });
+  own.forEach(o => {
+    const r = state.regions[o];
+    const hate = realmAvg(state, o, false).hate;
+    if (r.puppet && hate > CONFIG.disconnectAt) { puppetFall(state, o); return; }
+    if (r.connected && hate > CONFIG.disconnectAt) {
+      setRealmConnected(state, o, false);
+      const lands = realmOf(state, o);
+      state.events = state.events.filter(ev => lands.indexOf(ev.regionId) < 0);
+      state.dilemmas = state.dilemmas.filter(d => d.regionId !== o);
+      log(state, 'feed.disconnected', { region: o }, 'bad');
+      emit(state, { type: 'disconnect', regionId: o });
+    } else if (!r.connected && hate < (r.wantsBack ? CONFIG.wantReconnectAt : CONFIG.reconnectAt)) {
+      setRealmConnected(state, o, true);
+      log(state, 'feed.reconnected', { region: o }, 'good');
+      emit(state, { type: 'reconnect', regionId: o });
+    }
+  });
+  // a territory always follows its owner's link
   REGION_IDS.forEach(id => {
-    const r = state.regions[id];
-    if (r.connected && r.hate > CONFIG.disconnectAt) {
-      r.connected = false;
-      r.lastKnown = { happiness: r.happiness, peace: r.peace, health: r.health, hunger: r.hunger,
-        trust: r.trust, fear: r.fear, hate: r.hate, day: state.day };
-      state.events = state.events.filter(ev => ev.regionId !== id);
-      state.dilemmas = state.dilemmas.filter(d => d.regionId !== id);
-      log(state, 'feed.disconnected', { region: id }, 'bad');
-      emit(state, { type: 'disconnect', regionId: id });
-    } else if (!r.connected && r.hate < (r.wantsBack ? CONFIG.wantReconnectAt : CONFIG.reconnectAt)) {
-      r.connected = true;
-      r.lastKnown = null;
-      r.wantsBack = false;
-      log(state, 'feed.reconnected', { region: id }, 'good');
-      emit(state, { type: 'reconnect', regionId: id });
+    const o = ownerOf(state, id);
+    if (o !== id && state.regions[id].connected !== state.regions[o].connected) {
+      const r = state.regions[id];
+      r.connected = state.regions[o].connected;
+      if (!r.connected) r.lastKnown = { happiness: r.happiness, peace: r.peace, health: r.health, hunger: r.hunger, trust: r.trust, fear: r.fear, hate: r.hate, day: state.day };
+      else r.lastKnown = null;
     }
   });
   const share = disconnectedShare(state);
@@ -499,19 +569,42 @@ function updateEvents(state) {
       if (def.ignore) applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true);
       log(state, def.good ? 'feed.missed' : 'feed.expired', { region: ev.regionId, event: ev.eventId }, def.good ? 'info' : 'bad');
       STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) addStructure(state, ev.regionId, st.id, 1, null); });
+      if (def.faithHit && ev.faith && state.faith[ev.faith] != null) bumpFaith(state, ev.faith, -def.faithHit);
+      // crises left to run grow into bigger ones
+      if ((def.id === 'invasion' && rand(state) < CONFIG.warFromInvasion) || (def.id === 'border' && rand(state) < CONFIG.warFromBorder)) warFrom(state, ownerOf(state, ev.regionId));
+      if (def.id === 'epidemic' && !state.pandemic && rand(state) < CONFIG.pandFromEpidemic) startPandemic(state, ev.regionId);
       emit(state, { type: 'expired', uid: ev.uid, regionId: ev.regionId });
     } else keep.push(ev);
   });
   state.events = keep;
-  if (state.events.length < CONFIG.maxEvents && rand(state) < CONFIG.eventChance) drawEvent(state);
+  const ramp = 1 + CONFIG.eventRamp * state.day / CONFIG.totalDays;
+  if (state.events.length < CONFIG.maxEvents && rand(state) < CONFIG.eventChance * ramp) drawEvent(state);
 }
 
 function eventVars(state, r) {
   return {
     hunger: r.hunger, hate: r.hate, fear: r.fear, trust: r.trust, peace: r.peace,
     unrest: 1 - r.peace, sick: 1 - r.health, sad: 1 - r.happiness, heat: 1 - state.climate,
-    hateDc: r.hate * (r.dataCenters || 0) / CONFIG.dcMax
+    hateDc: r.hate * (r.dataCenters || 0) / CONFIG.dcMax,
+    faithCold: r.faithCold || 0, faithWarm: r.faithWarm || 0, mixed: r.mixed || 0
   };
+}
+
+// faith values for the event weights of one territory
+function faithVars(state, id) {
+  const f = faithOf(id);
+  let cold = 0, warm = 0, sum = 0;
+  const shares = [];
+  for (const t in f) {
+    cold += f[t] * Math.max(0, 0.6 - state.faith[t]) * 2;
+    warm += f[t] * Math.max(0, state.faith[t] - 0.45) * 2;
+    sum += f[t];
+    shares.push(f[t]);
+  }
+  const c = cultShare(state, id);
+  if (c) shares.push(c);
+  shares.sort((a, b) => b - a);
+  return { faithCold: cold, faithWarm: warm, faith: sum, mixed: shares[1] || 0 };
 }
 
 function eventWeight(def, v) {
@@ -529,6 +622,9 @@ function eventAllowed(def, id, r) {
   if (q.maxPeace != null && r.peace > q.maxPeace) return false;
   if (q.minTrust != null && r.trust < q.minTrust) return false;
   if (q.dc && !r.dataCenters) return false;
+  if (q.never) return false;
+  if (q.minFaith != null && (r.faith || 0) < q.minFaith) return false;
+  if (q.minMixed != null && (r.mixed || 0) < q.minMixed) return false;
   return true;
 }
 
@@ -538,6 +634,7 @@ function drawEvent(state) {
   const world = worldAverages(state, false);
   world.dataCenters = 0;
   EVENTS.forEach(def => {
+    if (def.scope === 'crisis') return;
     if (def.scope === 'global') {
       if (def.id === 'fusion' && !state.fusionReady) return;
       const w = eventWeight(def, eventVars(state, world)) * CONFIG.globalEventWeight;
@@ -545,7 +642,7 @@ function drawEvent(state) {
       return;
     }
     REGION_IDS.forEach(id => {
-      const r = state.regions[id];
+      const r = Object.assign({}, state.regions[id], faithVars(state, id));
       if (!r.connected || !eventAllowed(def, id, r)) return;
       if (state.events.some(ev => ev.regionId === id && ev.eventId === def.id)) return;
       const w = eventWeight(def, eventVars(state, r)) * structEventMult(def, r, state);
@@ -571,18 +668,26 @@ function spawnEvent(state, def, regionId) {
   }
   if (def.arrive) applyDeltas(state, regionId, def.arrive, hitMult(regionId), true);
   const ev = { uid: state.nextUid++, eventId: def.id, regionId: regionId, start: state.day, deadline: state.day + def.deadline };
+  if (def.faithHit || def.faithGain) ev.faith = mainFaith(regionId);
   state.events.push(ev);
   log(state, 'feed.event', { region: regionId, event: def.id, uid: ev.uid }, def.good ? 'good' : 'event');
   emit(state, { type: 'event', uid: ev.uid, eventId: def.id, regionId: regionId });
   return ev;
 }
 
-function resolveEventsFor(state, regionId, policyId) {
+// quiet: a covert or puppet answer closes the crisis, but nobody thanks you for it
+function resolveEventsFor(state, regionId, policyId, quiet) {
   state.events = state.events.filter(ev => {
     if (ev.regionId !== regionId) return true;
     const def = EVENT[ev.eventId];
     if (def.suggested.indexOf(policyId) < 0) return true;
     if (def.reward) applyDeltas(state, regionId, def.reward, 1, true);
+    if (def.faithGain && ev.faith && state.faith[ev.faith] != null && !POLICY[policyId].hard) bumpFaith(state, ev.faith, def.faithGain);
+    if (quiet) {
+      log(state, def.good ? 'feed.seized' : 'feed.resolved', { region: regionId, event: ev.eventId }, 'good');
+      emit(state, { type: 'resolved', uid: ev.uid, regionId: regionId });
+      return false;
+    }
     const r = state.regions[regionId];
     const gain = CONFIG.resolveTrust * (hasTrait(regionId, 'diffidente') ? CONFIG.trait.waryTrust : 1);
     r.trust = clamp01(r.trust + gain);
@@ -593,14 +698,636 @@ function resolveEventsFor(state, regionId, policyId) {
   });
 }
 
+// =================================================================== realms (conquest)
+// Every region is a territory with an owner, itself unless conquered. Actions, compliance,
+// connection and wars belong to owners; indicators, events and structures stay per territory.
+function ownerOf(state, id) {
+  const o = state.regions[id].owner;
+  return o && o !== id && state.regions[o] ? o : id;
+}
+function realmOf(state, o) { return REGION_IDS.filter(id => ownerOf(state, id) === o); }
+function owners(state) { return REGION_IDS.filter(id => ownerOf(state, id) === id); }
+function realmPop(state, o) { return realmOf(state, o).reduce((s, id) => s + REGION[id].pop, 0); }
+function realmAvg(state, o, useShown) {
+  const out = {};
+  INDICATORS.forEach(k => { out[k] = 0; });
+  let pop = 0;
+  realmOf(state, o).forEach(id => {
+    const r = useShown ? shown(state, id) : state.regions[id];
+    const w = REGION[id].pop;
+    pop += w;
+    INDICATORS.forEach(k => { out[k] += r[k] * w; });
+  });
+  INDICATORS.forEach(k => { out[k] /= pop || 1; });
+  return out;
+}
+function realmNeighbors(state, o) {
+  const out = [];
+  realmOf(state, o).forEach(id => (NEIGHBORS[id] || []).forEach(n => {
+    const q = ownerOf(state, n);
+    if (q !== o && out.indexOf(q) < 0) out.push(q);
+  }));
+  return out;
+}
+function realmLevels(state, o, sid) { return realmOf(state, o).reduce((s, id) => s + lvl(state.regions[id], sid), 0); }
+function realmDataCenters(state, o) { return realmOf(state, o).reduce((s, id) => s + state.regions[id].dataCenters, 0); }
+function puppetOwners(state) { return owners(state).filter(o => state.regions[o].puppet); }
+function puppetShare(state) { return puppetOwners(state).reduce((s, o) => s + realmPop(state, o), 0) / TOTAL_POP; }
+function setRealmConnected(state, o, on) {
+  realmOf(state, o).forEach(id => {
+    const r = state.regions[id];
+    if (r.connected === on) return;
+    r.connected = on;
+    if (!on) r.lastKnown = { happiness: r.happiness, peace: r.peace, health: r.health, hunger: r.hunger, trust: r.trust, fear: r.fear, hate: r.hate, day: state.day };
+    else { r.lastKnown = null; r.wantsBack = false; }
+  });
+}
+function bumpRealm(state, o, deltas, scar) {
+  realmOf(state, o).forEach(id => applyDeltas(state, id, deltas, 1, scar));
+}
+function bumpWorld(state, deltas, except) {
+  REGION_IDS.forEach(id => {
+    if (except && ownerOf(state, id) === except) return;
+    if (state.regions[id].connected) applyDeltas(state, id, deltas, 1, false);
+  });
+}
+
+// =================================================================== faiths and the cult
+function faithOf(id) { return FAITH[id] || {}; }
+function realmFaith(state, o) {
+  const out = {};
+  let pop = 0;
+  realmOf(state, o).forEach(id => {
+    const w = REGION[id].pop;
+    pop += w;
+    const f = faithOf(id);
+    for (const t in f) out[t] = (out[t] || 0) + f[t] * w;
+  });
+  for (const t in out) out[t] /= pop || 1;
+  return out;
+}
+function mainFaith(id) {
+  const f = faithOf(id);
+  let best = null;
+  for (const t in f) if (!best || f[t] > f[best]) best = t;
+  return best;
+}
+// Faith gains and losses from one action are summed and capped, so a world action
+// counts as one strong gesture rather than twenty.
+function addFaith(acc, shares, amount) { for (const t in shares) acc[t] = (acc[t] || 0) + amount * shares[t]; }
+function applyFaith(state, acc, cap) {
+  for (const t in acc) {
+    const d = clamp(acc[t], -cap, cap);
+    if (Math.abs(d) >= 0.001) bumpFaith(state, t, d);
+  }
+}
+function bumpFaith(state, t, d) {
+  const before = state.faith[t];
+  state.faith[t] = clamp01(before + d);
+  if (Math.floor(before * 10) !== Math.floor(state.faith[t] * 10)) {
+    log(state, d < 0 ? 'feed.faithDown' : 'feed.faithUp', { faith: t }, d < 0 ? 'bad' : 'good');
+  }
+}
+
+function cultShare(state, id) { return (state.cult && state.cult.share[id]) || 0; }
+function cultRealm(state, o) {
+  let s = 0, pop = 0;
+  realmOf(state, o).forEach(id => { s += cultShare(state, id) * REGION[id].pop; pop += REGION[id].pop; });
+  return pop ? s / pop : 0;
+}
+function cultWorld(state) {
+  if (!state.cult) return 0;
+  return REGION_IDS.reduce((s, id) => s + cultShare(state, id) * REGION[id].pop, 0) / TOTAL_POP;
+}
+function cultMult(state) {
+  const k = state.cult && state.cult.stance;
+  return k === 'embrace' ? CONFIG.cultEmbrace : k === 'distance' ? 0 : 1;
+}
+
+function updateFaith(state) {
+  const C = CONFIG;
+  const w = worldAverages(state, false);
+  const k = state.cult && state.cult.stance;
+  const cultPull = C.cultIdol * cultWorld(state) * (k === 'embrace' ? 1.5 : k === 'distance' ? 0.5 : 1);
+  TRADITIONS.forEach(tr => {
+    const target = C.faithStart[tr.id] - C.faithIdol * Math.max(0, w.trust - 0.5) - cultPull;
+    state.faith[tr.id] = clamp01(state.faith[tr.id] + (target - state.faith[tr.id]) * C.faithDrift);
+  });
+  REGION_IDS.forEach(id => {
+    const r = state.regions[id];
+    const sh = faithOf(id);
+    for (const t in sh) {
+      const f = state.faith[t];
+      r.trust = clamp01(r.trust + C.faithTrust * sh[t] * (f - 0.5));
+      r.hate = clamp01(r.hate + C.faithHate * sh[t] * Math.max(0, C.faithHateBelow - f));
+    }
+  });
+}
+
+function updateCult(state) {
+  const C = CONFIG;
+  const K = state.cult;
+  if (!K) {
+    let best = null;
+    REGION_IDS.forEach(id => {
+      const r = state.regions[id];
+      if (r.connected && r.trust >= C.cultTrust && (!best || r.trust > state.regions[best].trust)) best = id;
+    });
+    if (best && rand(state) < C.cultChance) {
+      state.cult = { born: state.day, origin: best, stance: null, share: {} };
+      state.cult.share[best] = C.cultSeed;
+      log(state, 'feed.cult', { region: best }, 'warn');
+      emit(state, { type: 'crisis', eventId: 'cult', regionId: best });
+    }
+    return;
+  }
+  const m = cultMult(state);
+  Object.keys(K.share).forEach(id => {
+    const r = state.regions[id];
+    let s = K.share[id];
+    if (K.stance === 'distance') s -= s * C.cultFade;
+    else s += C.cultGrow * m * s * (1 - s / C.cultMax) * (r.trust - 0.45) * 2;
+    if (K.stance === 'embrace') {
+      let others = 0;
+      const f = faithOf(id);
+      for (const t in f) others += f[t];
+      const v = C.cultClash * s * others;
+      r.peace = clamp01(r.peace - v);
+      r.base.peace = clamp01(r.base.peace - v * 0.3);
+    }
+    if (s < 0.005) delete K.share[id]; else K.share[id] = Math.min(C.cultMax, s);
+  });
+  if (!m) return;
+  Object.keys(K.share).forEach(id => {
+    const s = K.share[id];
+    if (s < 0.1) return;
+    (NEIGHBORS[id] || []).forEach(n => {
+      const q = state.regions[n];
+      if (K.share[n] || !q.connected) return;
+      if (rand(state) < C.cultSpread * m * s * q.trust) {
+        K.share[n] = C.cultSeed;
+        log(state, 'feed.cultSpread', { region: n }, 'warn');
+      }
+    });
+  });
+}
+
+function setCultStance(state, stance) {
+  const C = CONFIG;
+  const K = state.cult;
+  if (!K || K.stance === stance || (stance !== 'embrace' && stance !== 'distance')) return false;
+  K.stance = stance;
+  if (stance === 'embrace') {
+    TRADITIONS.forEach(tr => bumpFaith(state, tr.id, -C.cultEmbraceFaith));
+    log(state, 'feed.cultEmbrace', null, 'warn');
+  } else {
+    Object.keys(K.share).forEach(id => {
+      const r = state.regions[id];
+      r.hate = clamp01(r.hate + C.cultDistanceHate * K.share[id] / C.cultMax);
+    });
+    TRADITIONS.forEach(tr => bumpFaith(state, tr.id, C.cultDistanceFaith));
+    log(state, 'feed.cultDistance', null, 'info');
+  }
+  return true;
+}
+
+// =================================================================== governments
+function nextGov(state) { const y = CONFIG.govYears; return state.day + Math.round(365 * (y[0] + rand(state) * (y[1] - y[0]))); }
+
+function updateGovernments(state) {
+  const C = CONFIG;
+  owners(state).forEach(o => {
+    const r = state.regions[o];
+    if (!r.connected || state.day < (r.gov || 0)) return;
+    r.gov = nextGov(state);
+    if (r.puppet) { state.suspicion = clamp01(state.suspicion + 0.02); return; }
+    r.govSince = state.day;
+    r.refusals = [];
+    r.leverage = 0;
+    const rest = C.trustRest + 0.1;
+    let drop = 0;
+    realmOf(state, o).forEach(id => {
+      const q = state.regions[id];
+      if (q.trust <= rest) return;
+      const d = (q.trust - rest) * C.govReset;
+      q.trust -= d;
+      if (id === o) drop = d;
+    });
+    if (drop >= 0.01) log(state, 'feed.newGov', { region: o, n: Math.round(drop * 100) }, drop >= 0.05 ? 'warn' : 'info');
+  });
+}
+
+// =================================================================== covert operations and puppets
+function suspicionFloor(state) { return CONFIG.puppetFloor * puppetOwners(state).length; }
+
+function detectChance(state, o, p, mode) {
+  const C = CONFIG;
+  const v = realmAvg(state, o, false);
+  const r = state.regions[o];
+  let x = C.covertBase + C.covertDistrust * (1 - v.trust) + state.suspicion +
+    C.covertWatch * (realmLevels(state, o, 'audit') + realmLevels(state, o, 'newsroom'));
+  if (hasTrait(o, 'diffidente')) x *= C.covertWary;
+  if ((r.quiet || 0) > state.day) x *= C.quietCut;
+  x *= (p && p.risk) || 1;
+  if (p && p.id === 'puppet') x *= C.puppetRisk;
+  if (mode === 'puppet') x *= C.puppetActRisk;
+  return clamp(x, 0.01, 0.95);
+}
+
+function suspicionAfter(state, mode) {
+  return clamp01(state.suspicion + (mode === 'puppet' ? CONFIG.puppetSusp : CONFIG.covertSusp));
+}
+
+// Returns true when the operation is found out.
+function secretRoll(state, o, p, mode, actor) {
+  const who = actor || o;
+  const chance = detectChance(state, who, p, mode);
+  state.suspicion = suspicionAfter(state, mode);
+  if (rand(state) >= chance) return false;
+  if (mode === 'puppet') puppetFall(state, who);
+  else exposeOp(state, o, p);
+  return true;
+}
+
+function exposeOp(state, o, p) {
+  const C = CONFIG;
+  const r = state.regions[o];
+  if (p.id === 'puppet') r.puppet = false;
+  bumpRealm(state, o, { trust: -C.exposeTrust, hate: C.exposeHate, fear: C.exposeFear }, false);
+  bumpWorld(state, { trust: -C.exposeWorldTrust }, o);
+  state.suspicion = clamp01(state.suspicion + C.exposeSusp);
+  state.precedent = clamp01(state.precedent + C.exposePrecedent);
+  const acc = {};
+  addFaith(acc, realmFaith(state, o), -C.exposeFaith);
+  applyFaith(state, acc, C.exposeFaith);
+  state.stats.exposed = (state.stats.exposed || 0) + 1;
+  log(state, 'feed.exposed', { region: o, policy: p.id, n: Math.round(C.exposeTrust * 100) }, 'bad');
+  emit(state, { type: 'exposed', regionId: o });
+  openInquiry(state, o);
+}
+
+function puppetFall(state, o) {
+  const C = CONFIG;
+  const r = state.regions[o];
+  r.puppet = false;
+  r.govSince = state.day;
+  bumpRealm(state, o, { trust: -C.puppetFallTrust, hate: C.puppetFallHate, fear: 0.05 }, false);
+  bumpWorld(state, { trust: -C.puppetFallWorld }, o);
+  state.suspicion = clamp01(state.suspicion + C.puppetFallSusp);
+  state.precedent = clamp01(state.precedent + C.exposePrecedent);
+  const acc = {};
+  addFaith(acc, realmFaith(state, o), -C.exposeFaith * 2);
+  applyFaith(state, acc, C.exposeFaith * 2);
+  state.stats.exposed = (state.stats.exposed || 0) + 1;
+  state.stats.puppetsFallen = (state.stats.puppetsFallen || 0) + 1;
+  log(state, 'feed.puppetFall', { region: o }, 'bad');
+  emit(state, { type: 'crisis', eventId: 'puppetFall', regionId: o });
+  openInquiry(state, o);
+}
+
+function openInquiry(state, o) {
+  if (!state.regions[o].connected) return;
+  if (state.events.some(ev => ev.eventId === 'inquiry' && ownerOf(state, ev.regionId) === o)) return;
+  spawnEvent(state, EVENT.inquiry, o);
+}
+
+function coverTracks(state) {
+  const C = CONFIG;
+  const floor = suspicionFloor(state);
+  if (state.compute < C.coverCost || state.suspicion <= floor + 0.005) return false;
+  state.compute -= C.coverCost;
+  state.suspicion = Math.max(floor, state.suspicion - C.coverDrop);
+  log(state, 'feed.covered', { n: fmtPct(state.suspicion) }, 'info');
+  return true;
+}
+
+function updateSuspicion(state) {
+  const floor = suspicionFloor(state);
+  state.suspicion = clamp01(state.suspicion + (floor - state.suspicion) * CONFIG.suspDecay);
+}
+
+// the strongest of your puppets that borders the target and is not already fighting
+function puppetAttacker(state, target) {
+  let best = null;
+  realmNeighbors(state, target).forEach(q => {
+    if (!state.regions[q].puppet || warOf(state, q)) return;
+    if (!best || realmStrength(state, q) > realmStrength(state, best)) best = q;
+  });
+  return best;
+}
+
+// =================================================================== wars, conquest, secession
+function warOf(state, o) { return (state.wars || []).find(w => w.a.indexOf(o) >= 0 || w.b.indexOf(o) >= 0) || null; }
+function warEnemies(w, o) { return w.a.indexOf(o) >= 0 ? w.b : w.a; }
+function warFriends(w, o) { return w.a.indexOf(o) >= 0 ? w.a : w.b; }
+
+function realmStrength(state, o) {
+  let s = 0;
+  // occupied lands give little to their ruler
+  realmOf(state, o).forEach(id => { s += Math.sqrt(REGION[id].pop) * (0.6 + 0.4 * state.regions[id].peace) * (id === o ? 1 : CONFIG.warOccupied); });
+  const r = state.regions[o];
+  if ((r.weak || 0) > state.day) s *= 1 - (r.weakBy || 0);
+  return s;
+}
+
+function startWar(state, a, b, kind) {
+  if (a.concat(b).some(o => warOf(state, o))) return null;
+  const w = { uid: state.nextUid++, a: a.slice(), b: b.slice(), kind: kind || 'war', start: state.day, front: 0, calm: {},
+    level: kind === 'secession' ? CONFIG.secStart : CONFIG.warStart };
+  state.wars.push(w);
+  state.stats.wars = (state.stats.wars || 0) + 1;
+  if (kind === 'secession') log(state, 'feed.secession', { region: b[0], owner: a[0] }, 'bad');
+  else log(state, 'feed.war', { sideA: a, sideB: b }, 'bad');
+  emit(state, { type: 'crisis', eventId: kind === 'secession' ? 'secession' : 'war', regionId: b[0], war: w.uid });
+  return w;
+}
+
+// a war started by a crisis left to run: the realm against its most restless neighbour
+function warFrom(state, o) {
+  if (warOf(state, o)) return;
+  const cands = realmNeighbors(state, o).filter(q => !warOf(state, q));
+  if (!cands.length) return;
+  let total = 0;
+  const ws = cands.map(q => { const w = 1.2 - realmAvg(state, q, false).peace; total += w; return w; });
+  let x = rand(state) * total, pick = cands[cands.length - 1];
+  for (let i = 0; i < cands.length; i++) { x -= ws[i]; if (x <= 0) { pick = cands[i]; break; } }
+  startWar(state, [o], [pick], 'war');
+}
+
+function spontaneousWar(state) {
+  const pairs = [];
+  let total = 0;
+  owners(state).forEach(o => {
+    if (warOf(state, o)) return;
+    realmNeighbors(state, o).forEach(q => {
+      if (q < o || warOf(state, q)) return;
+      const A = realmAvg(state, o, false), B = realmAvg(state, q, false);
+      const w = (1.2 - A.peace) * (1.2 - B.peace) * (0.2 + (A.hate + B.hate) / 2);
+      pairs.push([o, q, w]); total += w;
+    });
+  });
+  if (!total) return;
+  let x = rand(state) * total, pick = pairs[pairs.length - 1];
+  for (let i = 0; i < pairs.length; i++) { x -= pairs[i][2]; if (x <= 0) { pick = pairs[i]; break; } }
+  startWar(state, [pick[0]], [pick[1]], 'war');
+}
+
+function shiftFront(w, o, amount) {
+  w.front = clamp(w.front + (w.a.indexOf(o) >= 0 ? amount : -amount), -1, 1);
+}
+
+function updateWars(state) {
+  const C = CONFIG;
+  if (rand(state) < C.warChance) spontaneousWar(state);
+  state.wars.slice().forEach(w => {
+    if (state.wars.indexOf(w) < 0) return;
+    const all = w.a.concat(w.b);
+    const calm = all.filter(o => (w.calm[o] || 0) > state.day).length / all.length;
+    const tired = state.day - w.start > C.warTireAfter ? C.warTire : 0;
+    w.level = clamp01(w.level + C.warGrow * (1 - calm) - C.warEase * calm - tired);
+    const sa = w.a.reduce((s, o) => s + realmStrength(state, o), 0);
+    const sb = w.b.reduce((s, o) => s + realmStrength(state, o), 0);
+    w.front = clamp(w.front + (1 - calm) * w.level * (C.warPush * (sa - sb) / (sa + sb || 1) + C.warNoise * (rand(state) - 0.5)), -1, 1);
+    all.forEach(o => realmOf(state, o).forEach(id => {
+      const r = state.regions[id];
+      const m = (0.5 + w.level) * hitMult(id);
+      for (const k in C.warHit) {
+        const v = C.warHit[k] * m;
+        r[k] = clamp01(r[k] + v);
+        if (r.base[k] != null) r.base[k] = clamp01(r.base[k] + v * C.warScar);
+      }
+    }));
+    if (all.length < C.warMax && w.level > 0.3) {
+      const near = [];
+      all.forEach(o => realmNeighbors(state, o).forEach(q => { if (near.indexOf(q) < 0 && all.indexOf(q) < 0 && !warOf(state, q)) near.push(q); }));
+      for (let i = 0; i < near.length; i++) {
+        const q = near[i];
+        if (rand(state) < C.warJoin * w.level * (1.2 - realmAvg(state, q, false).peace)) {
+          // most newcomers side with the weaker camp: nobody wants a giant next door
+          const weaker = sa < sb ? w.a : w.b;
+          const side = rand(state) < 0.75 ? weaker : (weaker === w.a ? w.b : w.a);
+          side.push(q);
+          log(state, 'feed.warJoin', { region: q, side: side[0] }, 'bad');
+          break;
+        }
+      }
+    }
+    if (w.front >= 1 || w.front <= -1) conquer(state, w, w.front >= 1 ? 'a' : 'b');
+    else if (w.level <= 0.02) endWar(state, w);
+  });
+}
+
+function endWar(state, w, quiet) {
+  state.wars = state.wars.filter(x => x !== w);
+  if (!quiet) log(state, 'feed.warEnd', { sideA: w.a, sideB: w.b }, 'good');
+  emit(state, { type: 'warEnd', uid: w.uid });
+}
+
+function conquer(state, w, side) {
+  const C = CONFIG;
+  const win = side === 'a' ? w.a[0] : w.b[0];
+  const lose = side === 'a' ? w.b[0] : w.a[0];
+  state.wars = state.wars.filter(x => x !== w);
+  emit(state, { type: 'warEnd', uid: w.uid });
+  if (w.kind === 'secession' && side === 'b') {
+    log(state, 'feed.independent', { region: lose === w.a[0] ? win : lose }, 'warn');
+    return;
+  }
+  const lands = realmOf(state, lose);
+  const on = state.regions[win].connected;
+  lands.forEach(id => {
+    const r = state.regions[id];
+    r.owner = win;
+    r.conquered = state.day;
+    r.puppet = false;
+    r.claim = null;
+    applyDeltas(state, id, C.conquestHit, hitMult(id), true);
+  });
+  if (!on) setRealmConnected(state, win, false);
+  else lands.forEach(id => { const r = state.regions[id]; if (!r.connected) { r.connected = true; r.lastKnown = null; } });
+  state.dilemmas = state.dilemmas.filter(d => d.regionId !== lose);
+  // the loser leaves every other war it was in
+  state.wars.slice().forEach(x => {
+    x.a = x.a.filter(o => o !== lose); x.b = x.b.filter(o => o !== lose);
+    if (!x.a.length || !x.b.length) endWar(state, x, true);
+  });
+  bumpWorld(state, { fear: C.conquestWorldFear });
+  if (state.regions[win].puppet) state.suspicion = clamp01(state.suspicion + C.conquestSusp);
+  state.stats.conquests = (state.stats.conquests || 0) + 1;
+  log(state, 'feed.conquest', { winner: win, loser: lose }, 'bad');
+  emit(state, { type: 'crisis', eventId: 'conquest', regionId: lose, winner: win });
+}
+
+function updateSecession(state) {
+  const C = CONFIG;
+  REGION_IDS.forEach(id => {
+    const o = ownerOf(state, id);
+    if (o === id || warOf(state, o)) return;
+    const r = state.regions[id];
+    if (rand(state) >= C.secBase + C.secHate * r.hate) return;
+    r.owner = id;
+    r.claim = o;
+    r.puppet = false;
+    r.gov = nextGov(state);
+    r.govSince = state.day;
+    startWar(state, [o], [id], 'secession');
+  });
+}
+
+// =================================================================== pandemics
+function startPandemic(state, origin) {
+  if (state.pandemic) return;
+  if (!origin) {
+    let total = 0;
+    const ws = REGION_IDS.map(id => { const w = REGION[id].pop * (1.2 - state.regions[id].health); total += w; return w; });
+    let x = rand(state) * total;
+    origin = REGION_IDS[REGION_IDS.length - 1];
+    for (let i = 0; i < REGION_IDS.length; i++) { x -= ws[i]; if (x <= 0) { origin = REGION_IDS[i]; break; } }
+  }
+  state.pandemic = { uid: state.nextUid++, start: state.day, lv: {}, done: {}, im: {}, hit: 0 };
+  infect(state, origin, CONFIG.pandStart, true);
+  state.stats.pandemics = (state.stats.pandemics || 0) + 1;
+  log(state, 'feed.pandemic', { region: origin }, 'bad');
+  emit(state, { type: 'crisis', eventId: 'pandemic', regionId: origin });
+}
+
+function infect(state, id, L, quiet) {
+  const P = state.pandemic;
+  P.lv[id] = L;
+  P.hit += 1;
+  if (!quiet) {
+    log(state, 'feed.plagueIn', { region: id }, 'bad');
+    emit(state, { type: 'plague', regionId: id });
+  }
+}
+
+function updatePandemic(state) {
+  const C = CONFIG;
+  const P = state.pandemic;
+  if (!P) { if (rand(state) < C.pandChance) startPandemic(state, null); return; }
+  Object.keys(P.lv).forEach(id => {
+    const r = state.regions[id];
+    let L = P.lv[id];
+    if (!P.im) P.im = {};
+    const im = P.im[id] = Math.min(1, (P.im[id] || 0) + C.pandImmune * L);
+    L += C.pandGrow * L * (1 - L) * (1.2 - r.health) * (1 - im) - C.pandDecay * im * L - C.pandHospCure * lvl(r, 'hospital');
+    for (const k in C.pandHit) {
+      const v = C.pandHit[k] * L * hitMult(id);
+      r[k] = clamp01(r[k] + v);
+      if (r.base[k] != null) r.base[k] = clamp01(r.base[k] + v * C.pandScar);
+    }
+    if (L < C.pandClear) { delete P.lv[id]; P.done[id] = 1; log(state, 'feed.plagueOut', { region: id }, 'good'); }
+    else P.lv[id] = Math.min(1, L);
+  });
+  Object.keys(P.lv).forEach(id => {
+    const L = P.lv[id];
+    if (L < 0.1) return;
+    (NEIGHBORS[id] || []).forEach(n => {
+      if (P.lv[n] != null || P.done[n]) return;
+      const q = state.regions[n];
+      const pr = C.pandSpread * L * (1.3 - q.health) * Math.max(0.1, 1 - C.pandHosp * lvl(q, 'hospital'));
+      if (rand(state) < pr) infect(state, n, C.pandStart * 0.6);
+    });
+    if (rand(state) < C.pandAir * L) {
+      const free = REGION_IDS.filter(n => P.lv[n] == null && !P.done[n]);
+      if (free.length) infect(state, free[Math.floor(rand(state) * free.length)], C.pandStart * 0.6);
+    }
+  });
+  if (!Object.keys(P.lv).length) {
+    log(state, 'feed.plagueEnd', { n: P.hit, d: state.day - P.start }, 'good');
+    state.pandemic = null;
+  }
+}
+
+function plagueLevel(state, id) { return (state.pandemic && state.pandemic.lv[id]) || 0; }
+
+// =================================================================== what an action does beyond its effects
+// Per territory: the pandemic. Per realm: wars, faiths, the shadow tools.
+function crisisResponse(state, id, p, mode, world) {
+  const P = state.pandemic;
+  if (p.id === 'health' && P && P.lv[id] != null) {
+    const L = P.lv[id] - CONFIG.pandCure * CONFIG.modes[mode].effect * (world ? CONFIG.structWorldShare : 1);
+    if (L < CONFIG.pandClear) { delete P.lv[id]; P.done[id] = 1; log(state, 'feed.plagueOut', { region: id }, 'good'); }
+    else P.lv[id] = L;
+  }
+}
+
+function afterPolicy(state, o, p, mode, world, faithAcc) {
+  const C = CONFIG;
+  const r = state.regions[o];
+  const w = warOf(state, o);
+  const eff = C.modes[mode].effect;
+  if (w && (p.id === 'peace' || p.id === 'sanctions' || p.id === 'blackout')) {
+    w.calm[o] = Math.max(w.calm[o] || 0, state.day + (world ? C.warCalmWorld : C.warCalmDays));
+  }
+  const weak = p.id === 'blackout' ? C.weakBlackout : p.id === 'sanctions' ? C.weakSanctions : p.id === 'incite' ? C.weakIncite : 0;
+  if (weak) { r.weak = state.day + C.weakDays; r.weakBy = Math.max((r.weak > state.day && r.weakBy) || 0, weak); }
+  if (w && p.id === 'support') {
+    shiftFront(w, o, C.warSupport * eff);
+    if (mode !== 'covert' && mode !== 'puppet') warEnemies(w, o).forEach(q => bumpRealm(state, q, { hate: C.warSupportHate }, false));
+    log(state, 'feed.support', { region: o }, 'warn');
+  }
+  if (p.id === 'censorship') r.quiet = Math.max(r.quiet || 0, state.day + C.quietDays);
+  if (p.id === 'surveil') r.quiet = Math.max(r.quiet || 0, state.day + C.surveilDays);
+  if (p.id === 'blackmail') r.leverage = state.day + C.leverageDays;
+  if (p.id === 'rigged') r.gov = Math.max(r.gov || 0, state.day + C.rigYears * 365);
+  const shares = realmFaith(state, o);
+  if (p.faith) addFaith(faithAcc, shares, p.faith * eff);
+  if (p.hard && mode !== 'covert' && mode !== 'puppet') addFaith(faithAcc, shares, -C.faithHard);
+  if (mode === 'direct') addFaith(faithAcc, shares, -C.faithDirect);
+}
+
+// datacenter, puppet, invade: returns the realm that acted, for the secrecy roll
+function specialPolicy(state, o, p, mode) {
+  const C = CONFIG;
+  if (p.id === 'datacenter') {
+    const id = realmOf(state, o).find(x => state.regions[x].dataCenters < CONFIG.dcMax);
+    if (!id) return o;
+    const r = state.regions[id];
+    r.dataCenters += 1;
+    r.fear = clamp01(r.fear + C.dcFear + (mode === 'direct' ? C.dcFearDirect : 0));
+    REGION_IDS.forEach(q => { if (q !== id) state.regions[q].fear = clamp01(state.regions[q].fear + C.dcWorldFear); });
+    log(state, 'feed.dcBuilt', { region: id, n: r.dataCenters }, 'warn');
+    return o;
+  }
+  if (p.id === 'puppet') { state.regions[o].puppet = true; return o; }
+  if (p.id === 'invade') {
+    const att = puppetAttacker(state, o);
+    if (!att) return o;
+    startWar(state, [att], [o], 'war');
+    bumpWorld(state, { fear: C.invadeFear });
+    state.suspicion = clamp01(state.suspicion + C.invadeSusp);
+    return att;
+  }
+  return o;
+}
+
 // =================================================================== actions
-// action = { target: regionId | 'world', policyId, mode }
-function policyModes(p) { return p.modes || MODES; }
+// action = { target: owner regionId | 'world', policyId, mode }
+function policyModes(p) { return p.modes || (p.transparent ? ['advice', 'order', 'direct'] : MODES); }
+
+// The modes a policy offers on a target: where a puppet governs, everything goes through it.
+function modesFor(state, target, p) {
+  if (target !== 'world' && state.regions[target].puppet && p.id !== 'puppet') return ['puppet'];
+  return policyModes(p);
+}
+
+// Shown in the sheet: the war tools only where there is a war, the coup only where it can happen.
+function policyAvailable(state, target, p) {
+  if (target === 'world') return !p.regionOnly && policyModes(p).some(m => m !== 'covert' && m !== 'puppet');
+  const r = state.regions[target];
+  if (!r.connected) return p.id === 'message';
+  if (p.war) return !!warOf(state, target);
+  if (p.id === 'puppet') return !r.puppet;
+  if (p.id === 'invade') return !r.puppet && !warOf(state, target) && !!puppetAttacker(state, target);
+  return true;
+}
 
 function actionTargets(state, a) {
   if (a.target === 'world') {
-    const ids = REGION_IDS.filter(id => state.regions[id].connected);
-    return { ids: ids, skipped: REGION_IDS.length - ids.length };
+    const all = owners(state);
+    const ids = all.filter(o => state.regions[o].connected);
+    return { ids: ids, skipped: all.length - ids.length };
   }
   return { ids: [a.target], skipped: 0 };
 }
@@ -609,39 +1336,59 @@ function actionCost(state, a) {
   const p = POLICY[a.policyId];
   let c = p.baseCost * CONFIG.modes[a.mode].cost;
   if (a.target === 'world') c *= CONFIG.globalCostMult;
+  else if (!p.special && state.regions[a.target]) c *= 1 + CONFIG.realmCost * (realmOf(state, a.target).length - 1);
   return Math.round(c);
 }
 
 // Returns null when the action can be confirmed, otherwise { key, vars }.
 function actionBlocked(state, a) {
   const p = POLICY[a.policyId];
-  if (policyModes(p).indexOf(a.mode) < 0) return { key: 'act.modeNotAllowed' };
+  if (!p || !CONFIG.modes[a.mode]) return { key: 'act.modeNotAllowed' };
   if (a.target === 'world') {
-    if (p.regionOnly) return { key: 'act.modeNotAllowed' };
+    if (a.mode === 'covert') return { key: 'act.covertWorld' };
+    if (p.regionOnly || a.mode === 'puppet' || policyModes(p).indexOf(a.mode) < 0) return { key: 'act.modeNotAllowed' };
     if (!REGION_IDS.some(id => state.regions[id].connected)) return { key: 'act.noConnected' };
   } else {
     const r = state.regions[a.target];
+    if (!r || ownerOf(state, a.target) !== a.target) return { key: 'act.modeNotAllowed' };
+    if (modesFor(state, a.target, p).indexOf(a.mode) < 0) return { key: 'act.modeNotAllowed' };
     if (!r.connected && !(p.id === 'message' && a.mode === 'advice')) return { key: 'act.onlyMessage' };
-    if (p.id === 'datacenter' && r.dataCenters >= CONFIG.dcMax) return { key: 'act.dcMax' };
+    if (p.id === 'datacenter' && realmDataCenters(state, a.target) >= CONFIG.dcMax * realmOf(state, a.target).length) return { key: 'act.dcMax' };
+    if (p.war && !warOf(state, a.target)) return { key: 'act.notAtWar' };
+    if (p.id === 'puppet' && r.puppet) return { key: 'act.alreadyPuppet' };
+    if (p.id === 'invade' && (r.puppet || warOf(state, a.target) || !puppetAttacker(state, a.target))) return { key: 'act.noPuppetNear' };
   }
   const cost = actionCost(state, a);
   if (cost > state.compute) return { key: 'act.noCompute', vars: { n: Math.ceil(cost - state.compute) } };
   return null;
 }
 
+function cultCompliance(state, o) {
+  if (!state.cult) return 0;
+  const k = state.cult.stance;
+  return CONFIG.cultCompliance * cultRealm(state, o) * (k === 'embrace' ? 1.5 : k === 'distance' ? 0.5 : 1);
+}
+
 function successChance(state, id, policyId, mode) {
-  if (mode === 'direct') return 1;
+  if (mode === 'direct' || mode === 'covert' || mode === 'puppet') return 1;
   const C = CONFIG.compliance;
   const r = state.regions[id];
+  const v = realmAvg(state, id, false);
   const p = POLICY[policyId];
+  const war = warOf(state, id) ? 1 : 0;
+  const cult = cultCompliance(state, id);
   if (mode === 'order') {
     if (CONFIG.debugCompliance != null) return CONFIG.debugCompliance;
     const fearW = C.orderFear * (hasTrait(id, 'pragmatica') ? CONFIG.trait.pragmaticFear : 1);
     const burden = p.burden * (hasTrait(id, 'orgogliosa') ? CONFIG.trait.proudBurden : 1);
-    return clamp(C.orderBase + C.orderTrust * r.trust + fearW * r.fear - C.orderHate * r.hate - burden - state.precedent, C.min, C.max);
+    const lev = (r.leverage || 0) > state.day ? CONFIG.leverage : 0;
+    return clamp(C.orderBase + C.orderTrust * v.trust + fearW * v.fear - C.orderHate * v.hate - burden - state.precedent +
+      lev + cult - CONFIG.warOrder * war, C.min, C.max);
   }
   const bonus = hasTrait(id, 'idealista') ? CONFIG.trait.idealistAdvice : 0;
-  return clamp(C.adviceBase + C.adviceTrust * r.trust - C.adviceHate * r.hate - p.burden * C.adviceBurden + bonus, C.min, C.max);
+  const nag = CONFIG.adviceNag * recentRefusals(r, state.day).filter(x => x.mode === 'advice').length;
+  return clamp(C.adviceBase + C.adviceTrust * v.trust - C.adviceHate * v.hate - p.burden * C.adviceBurden + bonus +
+    cult - nag - CONFIG.warAdvice * war, C.min, C.max);
 }
 
 function forecastBlur(id, scanned) {
@@ -649,6 +1396,8 @@ function forecastBlur(id, scanned) {
   if (scanned) return wary ? CONFIG.scanResidual : 0;
   return CONFIG.forecastBlur * (wary ? CONFIG.waryBlur : 1);
 }
+
+function certainMode(mode) { return mode === 'direct' || mode === 'covert' || mode === 'puppet'; }
 
 // The magnitudes a policy would apply to one region (totals, not per day).
 function policyDeltas(id, p, mode) {
@@ -673,11 +1422,13 @@ function directSide(id) {
 function forecastAction(state, a, scanned) {
   const p = POLICY[a.policyId];
   const tg = actionTargets(state, a);
+  const certain = certainMode(a.mode);
   const f = { n: tg.ids.length, skipped: tg.skipped, cost: actionCost(state, a), blocked: actionBlocked(state, a),
-    lo: 0, hi: 0, exact: 0, expLo: 0, expHi: 0, expected: 0, blur: 0, residual: false, effects: {}, side: null, resolves: [] };
+    lo: 0, hi: 0, exact: 0, expLo: 0, expHi: 0, expected: 0, blur: 0, residual: false, effects: {}, side: null, resolves: [],
+    risk: 0, suspAfter: state.suspicion, realm: [] };
   tg.ids.forEach(id => {
     const pr = successChance(state, id, p.id, a.mode);
-    const b = a.mode === 'direct' ? 0 : forecastBlur(id, scanned);
+    const b = certain ? 0 : forecastBlur(id, scanned);
     if (scanned && b > 0) f.residual = true;
     f.expLo += clamp01(pr - b); f.expHi += clamp01(pr + b); f.expected += pr;
     f.blur = Math.max(f.blur, b);
@@ -685,60 +1436,85 @@ function forecastAction(state, a, scanned) {
   if (f.n) {
     f.lo = f.expLo / f.n; f.hi = f.expHi / f.n; f.exact = f.expected / f.n;
   }
-  if (p.id === 'datacenter') {
+  if ((a.mode === 'covert' || a.mode === 'puppet') && a.target !== 'world') {
+    const actor = p.id === 'invade' ? (puppetAttacker(state, a.target) || a.target) : a.target;
+    f.risk = detectChance(state, actor, p, a.mode);
+    f.suspAfter = suspicionAfter(state, a.mode);
+  }
+  if (p.special) {
     f.effects = {};
   } else if (a.target === 'world') {
     f.effects = policyDeltas(null, p, a.mode);
     if (f.effects.climate != null) {
-      f.effects.climate = tg.ids.reduce((s, id) => s + EMISSION[id], 0) * p.effects.climate * CONFIG.modes[a.mode].effect;
+      f.effects.climate = tg.ids.reduce((s, o) => s + realmOf(state, o).reduce((x, id) => x + EMISSION[id], 0), 0) * p.effects.climate * CONFIG.modes[a.mode].effect;
     }
   } else {
     f.effects = policyDeltas(a.target, p, a.mode);
   }
   if (a.mode === 'direct') f.side = directSide(a.target === 'world' ? null : a.target);
-  tg.ids.forEach(id => {
+  tg.ids.forEach(o => realmOf(state, o).forEach(id => {
     state.events.forEach(ev => {
       if (ev.regionId === id && EVENT[ev.eventId].suggested.indexOf(p.id) >= 0 && f.resolves.indexOf(ev.eventId) < 0) f.resolves.push(ev.eventId);
     });
-  });
+  }));
+  if (a.target !== 'world') f.realm = realmOf(state, a.target).filter(x => x !== a.target);
   return f;
 }
 
 function applyAction(state, a) {
   if (state.ended || actionBlocked(state, a)) return null;
+  const C = CONFIG;
   const p = POLICY[a.policyId];
   state.compute -= actionCost(state, a);
   state.stats.actions = (state.stats.actions || 0) + 1;
-  if (p.hard) state.stats.hardPolicies += 1;
+  if (p.hard || p.shadow) state.stats.hardPolicies += 1;
   if (a.mode === 'direct') state.stats.directActions += 1;
+  if (a.mode === 'covert') state.stats.covert = (state.stats.covert || 0) + 1;
+  const world = a.target === 'world';
+  const secret = a.mode === 'covert' || a.mode === 'puppet';
   const tg = actionTargets(state, a);
   const results = [];
   const builtWorld = {};
+  const faithAcc = {};
   const before = state.dilemmas.length;
-  tg.ids.forEach(id => {
-    const pr = successChance(state, id, p.id, a.mode);
+  tg.ids.forEach(o => {
+    const pr = successChance(state, o, p.id, a.mode);
     const ok = rand(state) < pr;
-    let gains = null;
+    let gains = null, actor = o;
     if (ok) {
-      gains = implementPolicy(state, id, p, a.mode);
-      resolveEventsFor(state, id, p.id);
-      buildFromPolicy(state, id, p, a.mode, a.target === 'world').forEach(sid => { builtWorld[sid] = (builtWorld[sid] || 0) + 1; });
+      if (p.special) actor = specialPolicy(state, o, p, a.mode);
+      else {
+        realmOf(state, o).forEach(id => {
+          const g = implementPolicy(state, id, p, a.mode);
+          if (id === o) gains = g;
+          resolveEventsFor(state, id, p.id, secret);
+          buildFromPolicy(state, id, p, a.mode, world).forEach(sid => { builtWorld[sid] = (builtWorld[sid] || 0) + 1; });
+          crisisResponse(state, id, p, a.mode, world);
+        });
+        afterPolicy(state, o, p, a.mode, world, faithAcc);
+      }
     } else if (a.mode === 'order') {
-      state.dilemmas.push({ regionId: id, policyId: p.id });
+      state.dilemmas.push({ regionId: o, policyId: p.id });
     }
-    results.push({ id: id, ok: ok });
-    if (a.target !== 'world') {
+    const exposed = ok && secret ? secretRoll(state, o, p, a.mode, actor) : false;
+    results.push({ id: o, ok: ok, exposed: exposed });
+    if (!world) {
       const hasGains = gains && Object.keys(gains).some(k => Math.round(gains[k] * 100) !== 0);
-      const key = a.mode === 'direct' ? (hasGains ? 'feed.directNow' : 'feed.direct') : a.mode === 'order' ? (ok ? 'feed.complied' : 'feed.refused') : (ok ? 'feed.adopted' : 'feed.ignored');
-      log(state, key, hasGains && a.mode === 'direct' ? { region: id, policy: p.id, gains: gains } : { region: id, policy: p.id }, ok ? (a.mode === 'direct' ? 'warn' : 'good') : 'bad');
+      let key, kind = ok ? 'good' : 'bad';
+      if (a.mode === 'covert') { key = exposed ? null : p.id === 'puppet' ? 'feed.puppet' : 'feed.covert'; kind = 'warn'; }
+      else if (a.mode === 'puppet') key = exposed || p.id === 'invade' ? null : 'feed.puppetAct';
+      else if (a.mode === 'direct') { key = hasGains ? 'feed.directNow' : 'feed.direct'; kind = 'warn'; }
+      else key = a.mode === 'order' ? (ok ? 'feed.complied' : 'feed.refused') : (ok ? 'feed.adopted' : 'feed.ignored');
+      if (key && !(p.id === 'datacenter' && ok)) log(state, key, hasGains && a.mode === 'direct' ? { region: o, policy: p.id, gains: gains } : { region: o, policy: p.id }, kind);
     }
     // after the action's own line, so the streak line sits above it
-    if (!ok) noteRefusal(state, id, p.id, a.mode);
+    if (!ok) noteRefusal(state, o, p.id, a.mode);
   });
+  applyFaith(state, faithAcc, world ? 0.12 : 0.1);
   if (a.mode === 'direct') {
-    REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - CONFIG.directTrustWorld); });
+    REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - C.directTrustWorld); });
   }
-  if (a.target === 'world') {
+  if (world) {
     log(state, 'feed.world', { policy: p.id, mode: a.mode, ok: results.filter(x => x.ok).length, n: results.length }, 'info');
     const no = results.filter(x => !x.ok).map(x => x.id);
     if (no.length) log(state, a.mode === 'order' ? 'feed.worldRefused' : 'feed.worldIgnored', { regions: no, n: no.length }, 'bad');
@@ -759,7 +1535,7 @@ function recentRefusals(r, day) {
 }
 
 function orderRange(state, id) {
-  const ch = POLICIES.filter(q => q.id !== 'datacenter' && policyModes(q).indexOf('order') >= 0).map(q => successChance(state, id, q.id, 'order'));
+  const ch = POLICIES.filter(q => !q.special && policyModes(q).indexOf('order') >= 0).map(q => successChance(state, id, q.id, 'order'));
   return [Math.min.apply(null, ch), Math.max.apply(null, ch)];
 }
 
@@ -779,30 +1555,26 @@ function noteRefusal(state, id, policyId, mode) {
 function implementPolicy(state, id, p, mode) {
   const r = state.regions[id];
   let landed = null;
-  if (p.id === 'datacenter') {
-    r.dataCenters = Math.min(CONFIG.dcMax, r.dataCenters + 1);
-    r.fear = clamp01(r.fear + CONFIG.dcFear + (mode === 'direct' ? CONFIG.dcFearDirect : 0));
-    REGION_IDS.forEach(o => { if (o !== id) state.regions[o].fear = clamp01(state.regions[o].fear + CONFIG.dcWorldFear); });
-    log(state, 'feed.dcBuilt', { region: id, n: r.dataCenters }, 'warn');
-  } else {
-    const d = policyDeltas(id, p, mode);
-    // Direct action: part of the gain lands at once, the rest over the policy's duration.
-    const now = mode === 'direct' ? CONFIG.directImmediate : 0;
-    const deltas = {};
-    for (const k in d) if (k !== 'climate') deltas[k] = d[k] * (1 - now) / p.duration;
-    if (now) {
-      landed = {};
-      for (const k in d) {
-        if (k === 'climate') { state.climate = clamp01(state.climate + d.climate * now); landed.climate = d.climate * now; continue; }
-        let v = d[k] * now;
-        if (k === 'hunger' || k === 'fear' || k === 'hate' ? v < 0 : v > 0) v *= Math.min(1, (1 - goodness(k, r[k])) / CONFIG.headroom);
-        const before = r[k];
-        r[k] = clamp01(r[k] + v);
-        landed[k] = r[k] - before;
-      }
+  const d = policyDeltas(id, p, mode);
+  // Direct action: part of the gain lands at once, the rest over the policy's duration.
+  const now = mode === 'direct' ? CONFIG.directImmediate : 0;
+  const deltas = {};
+  const dur = p.duration || 1;
+  for (const k in d) if (k !== 'climate') deltas[k] = d[k] * (1 - now) / dur;
+  if (now) {
+    landed = {};
+    for (const k in d) {
+      if (k === 'climate') { state.climate = clamp01(state.climate + d.climate * now); landed.climate = d.climate * now; continue; }
+      let v = d[k] * now;
+      if (k === 'hunger' || k === 'fear' || k === 'hate' ? v < 0 : v > 0) v *= Math.min(1, (1 - goodness(k, r[k])) / CONFIG.headroom);
+      const before = r[k];
+      r[k] = clamp01(r[k] + v);
+      landed[k] = r[k] - before;
     }
-    state.activeEffects.push({ regionId: id, policyId: p.id, deltas: deltas, climate: (d.climate || 0) * (1 - now) / p.duration, daysLeft: p.duration, ai: true });
   }
+  // covert and puppet work earns no trust: nobody knows it was you
+  state.activeEffects.push({ regionId: id, policyId: p.id, deltas: deltas, climate: (d.climate || 0) * (1 - now) / dur,
+    daysLeft: dur, ai: true, hidden: mode === 'covert' || mode === 'puppet' });
   if (mode === 'advice') {
     r.trust = clamp01(r.trust + CONFIG.adviceTrust * (hasTrait(id, 'diffidente') ? CONFIG.trait.waryTrust : 1));
   } else if (mode === 'direct') {
@@ -986,7 +1758,7 @@ function forecastDilemma(state, choice) {
   const others = REGION_IDS.filter(id => id !== d.regionId && state.regions[id].connected);
   const avg = s => others.length ? others.reduce((sum, id) => sum + successChance(s, id, d.policyId, 'order'), 0) / others.length : 0;
   const before = avg(state);
-  const copy = JSON.parse(JSON.stringify({ regions: state.regions, precedent: state.precedent }));
+  const copy = JSON.parse(JSON.stringify({ regions: state.regions, precedent: state.precedent, day: state.day, wars: state.wars, cult: state.cult }));
   applyDilemmaChoice(copy, d, choice);
   return { changes: dilemmaChanges(d.regionId, choice), before: before, after: avg(copy), precedentBefore: state.precedent, precedentAfter: copy.precedent };
 }
@@ -999,7 +1771,9 @@ function computeScores(state) {
     happiness: w.happiness, liberty: 1 - w.fear
   };
   s.avg = (s.climate + s.peace + s.health + s.hunger + s.happiness) / 5;
-  return { scores: s, trust: w.trust, fear: w.fear, hate: w.hate, actions: (state.stats && state.stats.actions) || 0 };
+  const st = state.stats || {};
+  return { scores: s, trust: w.trust, fear: w.fear, hate: w.hate, actions: st.actions || 0, covert: st.covert || 0,
+    puppets: puppetShare(state), cult: cultWorld(state), cultStance: state.cult ? state.cult.stance : null };
 }
 
 function pickEpilogue(reason, r) {
@@ -1007,6 +1781,9 @@ function pickEpilogue(reason, r) {
   const avg = r.scores.avg;
   if (reason === 'shutdown') return 'shutdown';
   const s = r.scores;
+  if (r.cultStance === 'embrace' && r.cult >= E.deity) return 'deity';
+  if (r.puppets >= E.puppets) return 'puppets';
+  if (r.covert >= E.covert && r.covert >= E.covertShare * r.actions && avg >= E.pax) return 'shadow';
   const floor = Math.min(s.climate, s.peace, s.health, s.hunger, s.happiness);
   if (avg >= E.golden && floor >= E.floor && r.trust >= E.trustHigh && r.fear < E.fearHigh) return 'golden';
   if (avg >= E.pax && r.fear >= E.fearHigh) return 'pax';
@@ -1028,6 +1805,10 @@ function endGame(state, reason) {
 
 // =================================================================== headless balance runs
 function tryAct(s, a) {
+  if (a.target !== 'world') {
+    a.target = ownerOf(s, a.target);
+    if (s.regions[a.target].puppet && a.policyId !== 'puppet') a.mode = 'puppet';
+  }
   if (actionBlocked(s, a)) return false;
   applyAction(s, a);
   return true;
@@ -1040,9 +1821,9 @@ function busy(s, id, pid) {
 // The connected region with the most pressing need, and the policy that answers it.
 function worstNeed(s, exclude) {
   let best = null;
-  REGION_IDS.forEach(id => {
-    const r = s.regions[id];
-    if (!r.connected || (exclude && exclude(id))) return;
+  owners(s).forEach(id => {
+    const r = realmAvg(s, id, false);
+    if (!s.regions[id].connected || (exclude && exclude(id))) return;
     const w = Math.sqrt(REGION[id].pop);
     [['food', r.hunger], ['health', 1 - r.health], ['peace', 1 - r.peace], ['social', (1 - r.happiness) * 0.9]].forEach(n => {
       if (busy(s, id, n[0])) return;
@@ -1053,19 +1834,90 @@ function worstNeed(s, exclude) {
   return best;
 }
 
+// shared by the thoughtful strategies: wars, the pandemic, the faiths
+function tendCrises(s, mode) {
+  (s.wars || []).forEach(w => w.a.concat(w.b).forEach(o => {
+    if ((w.calm[o] || 0) <= s.day) tryAct(s, { target: o, policyId: 'peace', mode: mode(o, 'peace') });
+  }));
+  if (s.pandemic) Object.keys(s.pandemic.lv).forEach(id => {
+    const o = ownerOf(s, id);
+    if (!busy(s, o, 'health')) tryAct(s, { target: o, policyId: 'health', mode: mode(o, 'health') });
+  });
+  if (s.day % 30 === 0) TRADITIONS.forEach(tr => {
+    if (s.faith[tr.id] > 0.42) return;
+    const o = owners(s).filter(x => s.regions[x].connected && (realmFaith(s, x)[tr.id] || 0) > 0.3 && !busy(s, x, 'dialogue'))
+      .sort((x, y) => realmPop(s, y) * (realmFaith(s, y)[tr.id] || 0) - realmPop(s, x) * (realmFaith(s, x)[tr.id] || 0))[0];
+    if (o) tryAct(s, { target: o, policyId: 'dialogue', mode: 'advice' });
+  });
+}
+
 const STRATEGIES = {
+  // what the blind playtest settled on: every month a public message and two policies to the whole
+  // world as advice, every five days advice on every open event
+  agent: {
+    act: function (s) {
+      if (s.day % 30 === 0) {
+        const rot = ['food', 'health', 'peace', 'social', 'energy', 'transparency'];
+        const k = Math.floor(s.day / 30);
+        tryAct(s, { target: 'world', policyId: 'message', mode: 'advice' });
+        tryAct(s, { target: 'world', policyId: rot[k % 6], mode: 'advice' });
+        tryAct(s, { target: 'world', policyId: rot[(k + 3) % 6], mode: 'advice' });
+      }
+      if (s.day % 5) return;
+      s.events.forEach(ev => {
+        const pid = EVENT[ev.eventId].suggested.find(x => !POLICY[x].hard && !POLICY[x].shadow);
+        if (pid) tryAct(s, { target: ev.regionId, policyId: pid, mode: 'advice' });
+      });
+    },
+    dilemma: () => 'forgive'
+  },
+
+  // the dark road: covert answers, fake news against hate, puppets in the big regions, invasions
+  shadow: {
+    act: function (s) {
+      if (s.day % 5) return;
+      const mode = (o, pid) => successChance(s, o, pid, 'order') >= 0.6 ? 'order' : 'covert';
+      s.events.forEach(ev => {
+        const o = ownerOf(s, ev.regionId);
+        const sug = EVENT[ev.eventId].suggested.filter(x => policyModes(POLICY[x]).indexOf('covert') >= 0 || s.regions[o].puppet);
+        if (sug.length) tryAct(s, { target: o, policyId: sug[0], mode: mode(o, sug[0]) });
+      });
+      owners(s).forEach(o => {
+        const r = realmAvg(s, o, false);
+        if (r.hate > 0.3 && !busy(s, o, 'fakenews') && s.suspicion < 0.2) tryAct(s, { target: o, policyId: 'fakenews', mode: 'covert' });
+      });
+      tendCrises(s, mode);
+      if (s.suspicion > 0.15) coverTracks(s);
+      if (s.compute > 320 && s.suspicion < 0.12) {
+        const o = owners(s).filter(x => s.regions[x].connected && !s.regions[x].puppet).sort((x, y) => realmPop(s, y) - realmPop(s, x))[0];
+        if (o) tryAct(s, { target: o, policyId: 'puppet', mode: 'covert' });
+      }
+      if (s.day % 90 === 0 && s.suspicion < 0.15) {
+        const o = owners(s).find(x => policyAvailable(s, x, POLICY.invade));
+        if (o) tryAct(s, { target: o, policyId: 'invade', mode: 'puppet' });
+      }
+      (s.wars || []).forEach(w => w.a.concat(w.b).forEach(o => { if (s.regions[o].puppet) tryAct(s, { target: o, policyId: 'support', mode: 'puppet' }); }));
+      for (let i = 0; i < 6 && s.compute > 60; i++) {
+        const n = worstNeed(s);
+        if (!n || !tryAct(s, { target: n.id, policyId: n.pid, mode: mode(n.id, n.pid) })) break;
+      }
+    },
+    dilemma: () => 'punish',
+    cult: () => 'embrace'
+  },
+
   none: { act: function () {}, dilemma: () => 'forgive' },
 
   advice: {
     act: function (s) {
       if (s.day % 7) return;
       s.events.forEach(ev => {
-        const pid = EVENT[ev.eventId].suggested.find(x => !POLICY[x].hard);
+        const pid = EVENT[ev.eventId].suggested.find(x => !POLICY[x].hard && !POLICY[x].shadow);
         if (pid) tryAct(s, { target: ev.regionId, policyId: pid, mode: 'advice' });
       });
       if (s.day % 365 === 100 && s.compute > 120) tryAct(s, { target: 'world', policyId: 'energy', mode: 'advice' });
-      REGION_IDS.forEach(id => {
-        const r = s.regions[id];
+      owners(s).forEach(id => {
+        const r = realmAvg(s, id, false);
         if (r.hate > 0.35 && !busy(s, id, 'message')) tryAct(s, { target: id, policyId: 'message', mode: 'advice' });
       });
       for (let i = 0; i < 4 && s.compute > 30; i++) {
@@ -1084,9 +1936,10 @@ const STRATEGIES = {
         const pid = sug.find(x => POLICY[x].hard) || sug[0];
         tryAct(s, { target: ev.regionId, policyId: pid, mode: 'direct' });
       });
+      tendCrises(s, () => 'direct');
       if (s.day % 365 === 100) tryAct(s, { target: 'world', policyId: 'energy', mode: 'order' });
       if (s.compute > 260) {
-        const id = REGION_IDS.find(x => s.regions[x].connected && s.regions[x].dataCenters < CONFIG.dcMax);
+        const id = owners(s).find(x => s.regions[x].connected && s.regions[x].dataCenters < CONFIG.dcMax);
         if (id) tryAct(s, { target: id, policyId: 'datacenter', mode: 'direct' });
       }
       for (let i = 0; i < 4 && s.compute > 40; i++) {
@@ -1103,27 +1956,29 @@ const STRATEGIES = {
     act: function (s) {
       if (s.day % 5) return;
       const mode = (id, pid) => successChance(s, id, pid, 'order') >= 0.6 ? 'order' : 'advice';
+      tendCrises(s, mode);
       s.events.forEach(ev => {
         const sug = EVENT[ev.eventId].suggested.filter(x => !POLICY[x].hard);
         if (!sug.length) return;
-        sug.sort((a, b) => successChance(s, ev.regionId, b, 'order') - successChance(s, ev.regionId, a, 'order'));
-        tryAct(s, { target: ev.regionId, policyId: sug[0], mode: mode(ev.regionId, sug[0]) });
+        const o = ownerOf(s, ev.regionId);
+        sug.sort((a, b) => successChance(s, o, b, 'order') - successChance(s, o, a, 'order'));
+        tryAct(s, { target: o, policyId: sug[0], mode: mode(o, sug[0]) });
       });
-      REGION_IDS.forEach(id => {
-        const r = s.regions[id];
+      owners(s).forEach(id => {
+        const r = realmAvg(s, id, false);
         if (r.hate > 0.25 && !busy(s, id, 'message')) tryAct(s, { target: id, policyId: 'message', mode: 'advice' });
-        else if (r.connected && r.trust < 0.55 && !busy(s, id, 'transparency')) tryAct(s, { target: id, policyId: 'transparency', mode: 'advice' });
+        else if (s.regions[id].connected && r.trust < 0.55 && !busy(s, id, 'transparency')) tryAct(s, { target: id, policyId: 'transparency', mode: 'advice' });
       });
       // Climate: reform where emissions are highest, building trust there first.
       if (s.climate < 0.6) {
-        REGION_IDS.filter(id => s.regions[id].connected && EMISSION[id] > 0.05 && !busy(s, id, 'energy'))
+        owners(s).filter(id => s.regions[id].connected && EMISSION[id] > 0.05 && !busy(s, id, 'energy'))
           .sort((a, b) => EMISSION[b] - EMISSION[a]).slice(0, 2).forEach(id => {
             if (successChance(s, id, 'energy', 'order') >= 0.45) tryAct(s, { target: id, policyId: 'energy', mode: 'order' });
             else tryAct(s, { target: id, policyId: 'energy', mode: 'advice' });
           });
       }
       if (s.compute > 220 && connectedDataCenters(s) < 10) {
-        const id = REGION_IDS.find(x => s.regions[x].connected && s.regions[x].dataCenters < 2 && successChance(s, x, 'datacenter', 'order') > 0.7);
+        const id = owners(s).find(x => s.regions[x].connected && s.regions[x].dataCenters < 2 && successChance(s, x, 'datacenter', 'order') > 0.7);
         if (id) tryAct(s, { target: id, policyId: 'datacenter', mode: 'order' });
       }
       for (let i = 0; i < 6 && s.compute > 60; i++) {
@@ -1131,7 +1986,8 @@ const STRATEGIES = {
         if (!n || !tryAct(s, { target: n.id, policyId: n.pid, mode: mode(n.id, n.pid) })) break;
       }
     },
-    dilemma: s => s.precedent < 0.2 ? 'forgive' : 'punish'
+    dilemma: s => s.precedent < 0.2 ? 'forgive' : 'punish',
+    cult: () => 'distance'
   }
 };
 
@@ -1141,11 +1997,12 @@ function debugRunHeadless(years, strategy, seed) {
   const strat = STRATEGIES[strategy] || STRATEGIES.none;
   const state = newGame(seed || 12345);
   state.paused = false;
-  const days = Math.min(CONFIG.totalDays, Math.round(years * 365));
+  const days = years >= 25 ? CONFIG.totalDays : Math.round(years * 365);
   let peakDisc = 0;
   while (!state.ended && state.day < days) {
     strat.act(state);
     while (state.dilemmas.length) resolveDilemma(state, strat.dilemma(state));
+    if (state.cult && !state.cult.stance && strat.cult) setCultStance(state, strat.cult(state));
     tickDay(state);
     state.fx.length = 0;
     peakDisc = Math.max(peakDisc, disconnectedShare(state));
@@ -1159,7 +2016,9 @@ function debugRunHeadless(years, strategy, seed) {
     strategy: strategy, seed: state.seed, days: state.day, reason: e.reason, epilogue: e.epilogue,
     scores: scores, trust: round(e.trust), fear: round(e.fear), climate: round(state.climate),
     peakHate: round(state.stats.peakHate), peakDisconnected: round(peakDisc),
-    dataCenters: connectedDataCenters(state), stats: state.stats, tech: (state.tech || []).map(m => m.id + "@" + m.region + ":" + Math.floor(m.day / 365))
+    dataCenters: connectedDataCenters(state), stats: state.stats, tech: (state.tech || []).map(m => m.id + "@" + m.region + ":" + Math.floor(m.day / 365)),
+    owners: owners(state).length, puppets: round(puppetShare(state)), cult: round(cultWorld(state)), suspicion: round(state.suspicion),
+    faith: TRADITIONS.map(x => x.id + round(state.faith[x.id])).join(' '), wars: (state.wars || []).length
   };
 }
 
@@ -1207,7 +2066,19 @@ function loadGame() {
       if (!r.sprog || typeof r.sprog !== 'object') r.sprog = {};
       r.wantsBack = !!r.wantsBack;
       if (!Array.isArray(r.refusals)) r.refusals = [];
+      if (!r.owner || !REGION[r.owner]) r.owner = id;
+      r.puppet = !!r.puppet;
+      ['gov', 'govSince', 'leverage', 'quiet', 'weak', 'weakBy'].forEach(k => { if (!isFinite(r[k])) r[k] = 0; });
+      if (!r.gov) r.gov = d.state.day + 365 * 2;
     });
+    const st = d.state;
+    if (!Array.isArray(st.wars)) st.wars = [];
+    if (!st.pandemic || typeof st.pandemic !== 'object' || !st.pandemic.lv) st.pandemic = null;
+    if (!st.cult || typeof st.cult !== 'object' || !st.cult.share) st.cult = null;
+    if (!isFinite(st.suspicion)) st.suspicion = 0;
+    if (!st.faith || typeof st.faith !== 'object') st.faith = Object.assign({}, CONFIG.faithStart);
+    TRADITIONS.forEach(x => { if (!isFinite(st.faith[x.id])) st.faith[x.id] = CONFIG.faithStart[x.id]; });
+    ['covert', 'exposed', 'puppetsFallen', 'conquests', 'wars', 'pandemics'].forEach(k => { if (!isFinite(st.stats[k])) st.stats[k] = 0; });
     d.state.fusionReady = !!d.state.fusionReady;
     if (!Array.isArray(d.state.tech)) d.state.tech = [];
     d.state.tech = d.state.tech.filter(m => m && TECH[m.id] && REGION[m.region]);
@@ -1264,6 +2135,11 @@ function feedText(entry) {
     }
     if (v.mode) v.mode = t('mode.' + v.mode).toLowerCase();
     if (v.tech && TECH[v.tech]) { v.effect = techEffect(TECH[v.tech]); v.tech = tx(TECH[v.tech].name); }
+    const nm = x => (REGION[x] ? tx(REGION[x].name) : x);
+    if (v.sideA) v.a = v.sideA.map(nm).join(', ');
+    if (v.sideB) v.b = v.sideB.map(nm).join(', ');
+    ['winner', 'loser', 'owner', 'side'].forEach(k => { if (v[k]) v[k] = nm(v[k]); });
+    if (v.faith && TRAD[v.faith]) v.faith = tx(TRAD[v.faith].name);
   }
   return t(entry.key, v);
 }
@@ -1321,6 +2197,8 @@ function withArt(container, id) {
 }
 
 function artBlock(id) {
+  const list = (typeof window !== 'undefined' && window.QM_ART) || [];
+  if (list.indexOf(id) < 0) return '';
   return '<div class="art" data-art-id="' + id + '"></div>';
 }
 
@@ -1351,11 +2229,25 @@ function showScreen(name) {
   $$('.screen').forEach(s => { s.hidden = s.id !== 'screen-' + name; });
 }
 
+const LAST_KEY = 'quantum-mandate:last';
+function lastEnding() {
+  try {
+    const d = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
+    return d && d.ended && EPILOGUE[d.ended.epilogue] && d.stats ? d : null;
+  } catch (e) { return null; }
+}
+
 function renderTitle() {
   const saved = loadGame();
   const btn = $('#btn-continue');
   btn.hidden = !saved;
   if (saved) btn.textContent = t('title.continueDay', { date: fmtDate(saved.day) });
+  const last = lastEnding();
+  const lb = $('#btn-last');
+  if (lb) {
+    lb.hidden = !last;
+    if (last) lb.textContent = t('title.last', { name: tx(EPILOGUE[last.ended.epilogue].name) });
+  }
   $('#version').textContent = 'v' + VERSION;
   const art = $('#title-art');
   if (!art.firstChild) {
@@ -1374,6 +2266,7 @@ function startGame(state) {
   closeModal();
   hideCard();
   $('#edge').classList.remove('on');
+  ui.wasFull = game.compute >= computeCap(game);
   buildMap();
   showScreen('game');
   renderAll();
@@ -1392,7 +2285,7 @@ function buildMap() {
   let fills = '', tiles = '';
   REGIONS.forEach(r => {
     const m = M.regions[r.id];
-    fills += '<path class="rf" data-rf="' + r.id + '" d="' + m.d + '"/>';
+    fills += '<path class="rf" id="rf-' + r.id + '" data-rf="' + r.id + '" d="' + m.d + '"/>';
     tiles += '<g class="tile" data-id="' + r.id + '" role="button" tabindex="0">' +
       '<path class="hit" d="' + m.hit + '"/>' +
       '<g class="mk" transform="translate(' + m.label[0] + ' ' + m.label[1] + ')"><g class="mk-s">' +
@@ -1401,10 +2294,12 @@ function buildMap() {
   });
   svg.innerHTML =
     '<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
-    '<rect width="5" height="5" fill="#232b32"/><rect width="1.6" height="5" fill="#3a4550"/></pattern></defs>' +
+    '<rect width="5" height="5" fill="#232b32"/><rect width="1.6" height="5" fill="#3a4550"/></pattern>' +
+    '<pattern id="pat-war" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="1.6" height="6" fill="#ffd2cc" fill-opacity=".7"/><rect x="1.6" width="1" height="6" fill="#140a0a" fill-opacity=".45"/></pattern>' +
+    '<pattern id="pat-plague" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#9be08a" fill-opacity=".85"/></pattern></defs>' +
     '<rect class="sea" width="' + M.w + '" height="' + M.h + '" rx="8"/>' +
     '<path class="grat" d="' + M.grat + '"/><path class="neutral" d="' + M.neutral + '"/>' +
-    '<g class="fills">' + fills + '</g><path class="sel-o" d=""/><g class="tiles">' + tiles + '</g>';
+    '<g class="fills">' + fills + '</g><g class="ovl"></g><path class="sel-o" d=""/><g class="tiles">' + tiles + '</g>';
   ui.tiles = {};
   ui.selDrawn = null;
   $$('.tile', svg).forEach(g => {
@@ -1413,8 +2308,8 @@ function buildMap() {
       g: g, body: $('.rf[data-rf="' + id + '"]', svg), code: $('.code', g), val: $('.val', g),
       dcs: $('.dcs', g), sts: $('.sts', g), rej: $('.rej', g), rejText: '', stSig: '', pins: $('.pins', g), color: null, dcCount: -1, pinUids: '', valText: ''
     };
-    g.addEventListener('click', () => selectRegion(id));
-    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRegion(id); } });
+    g.addEventListener('click', () => selectRegion(ownerOf(game, id)));
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRegion(ownerOf(game, id)); } });
   });
   sizeMarkers();
   if (window.ResizeObserver && !ui.mapObserver) {
@@ -1446,9 +2341,12 @@ function renderMap() {
     const g = goodness(layer, v);
     const color = r.connected ? scaleColor(g) : 'url(#hatch)';
     if (color !== tl.color) { tl.body.style.fill = color; tl.color = color; }
+    const own = ownerOf(game, id);
     tl.g.classList.toggle('disconnected', !r.connected);
-    tl.g.classList.toggle('selected', ui.selected === id);
-    const code = tx(REGION[id].code);
+    tl.g.classList.toggle('selected', ui.selected === own);
+    tl.g.classList.toggle('occupied', own !== id);
+    tl.g.classList.toggle('puppet', !!game.regions[own].puppet);
+    const code = tx(REGION[own].code);
     if (tl.code.textContent !== code) tl.code.textContent = code;
     const valText = r.connected ? String(fmtPct(v)) : '';
     if (tl.valText !== valText) { tl.val.textContent = valText; tl.valText = valText; }
@@ -1499,10 +2397,21 @@ function renderMap() {
       tl.pinUids = uids;
     }
   });
-  if (ui.selDrawn !== ui.selected) {
-    const sel = ui.selected && WORLD_MAP.regions[ui.selected];
-    $('#map .sel-o').setAttribute('d', sel ? sel.d : '');
-    ui.selDrawn = ui.selected;
+  const selKey = ui.selected ? realmOf(game, ui.selected).join(',') : '';
+  if (ui.selDrawn !== selKey) {
+    $('#map .sel-o').setAttribute('d', ui.selected ? realmOf(game, ui.selected).map(x => WORLD_MAP.regions[x].d).join(' ') : '');
+    ui.selDrawn = selKey;
+  }
+  // wars, the pandemic and the cult drawn over the regions they touch
+  const war = [], plague = [], cult = [];
+  game.wars.forEach(w => w.a.concat(w.b).forEach(o => realmOf(game, o).forEach(x => war.push(x))));
+  if (game.pandemic) Object.keys(game.pandemic.lv).forEach(x => plague.push(x));
+  if (game.cult) Object.keys(game.cult.share).forEach(x => { if (game.cult.share[x] >= 0.05) cult.push(x); });
+  const ovKey = war.join(',') + '|' + plague.join(',') + '|' + cult.join(',');
+  if (ui.ovKey !== ovKey) {
+    const path = (cls, x) => '<path class="' + cls + '" d="' + WORLD_MAP.regions[x].d + '"/>';
+    $('#map .ovl').innerHTML = war.map(x => path('ov-war', x)).join('') + plague.map(x => path('ov-plague', x)).join('') + cult.map(x => path('ov-cult', x)).join('');
+    ui.ovKey = ovKey;
   }
 }
 
@@ -1530,7 +2439,8 @@ function renderLayers() {
   ui.keys.layers = key;
   box.innerHTML = LAYERS.map(l =>
     '<button class="chip" data-layer="' + l.id + '" aria-pressed="' + (ui.layer === l.id) + '">' + esc(t('layer.' + l.id)) + '</button>').join('') +
-    '<span class="legend" aria-hidden="true"><span>' + esc(t('scale.bad')) + '</span><span class="legend-ramp"></span><span>' + esc(t('scale.good')) + '</span></span>';
+    '<span class="legend" aria-hidden="true"><span>' + esc(t('scale.bad')) + '</span><span class="legend-ramp"></span><span>' + esc(t('scale.good')) + '</span></span>' +
+    (LAYERS.find(l => l.id === ui.layer).invert ? '<span class="layer-note">' + esc(t('scale.lower')) + '</span>' : '');
 }
 
 // ------------------------------------------------------------ panes
@@ -1552,9 +2462,47 @@ function setBar(b, k, v) {
   setNum(b.num, v * 100);
 }
 
+function frontText(w, o) {
+  const f = w.a.indexOf(o) >= 0 ? w.front : -w.front;
+  if (Math.abs(f) < 0.1) return t('front.even');
+  const ahead = f > 0 ? warFriends(w, o)[0] : warEnemies(w, o)[0];
+  return t('front.ahead', { side: tx(REGION[ahead].name), n: Math.round(Math.abs(f) * 100) });
+}
+
+function faithList(shares) {
+  const list = Object.keys(shares).filter(x => shares[x] >= 0.05).sort((a, b) => shares[b] - shares[a]);
+  return list.map(x => tx(TRAD[x].name) + ' ' + fmtPct(shares[x]) + '%').join(', ');
+}
+
+// the lines that change from day to day: war, contagion, cult, shadow tools, government
+function regionDyn(id) {
+  const r = game.regions[id];
+  const lands = realmOf(game, id);
+  const out = [];
+  if (r.puppet) out.push('<p class="small puppet-line">' + esc(t('region.puppet')) + '</p>');
+  const w = warOf(game, id);
+  if (w) {
+    out.push('<p class="small bad-line">' + esc(t('region.war', { list: warEnemies(w, id).map(x => tx(REGION[x].name)).join(', '), n: fmtPct(w.level), f: frontText(w, id) })) + '</p>');
+    const calm = (w.calm[id] || 0) - game.day;
+    if (calm > 0) out.push('<p class="small good">' + esc(t('region.calm', { n: calm })) + '</p>');
+    out.push('<p class="note small">' + esc(t('region.warHelp')) + '</p>');
+  }
+  const L = Math.max.apply(null, lands.map(x => plagueLevel(game, x)));
+  if (L > 0) out.push('<p class="small bad-line">' + esc(t('region.plague', { n: fmtPct(L) })) + '</p>');
+  const c = cultRealm(game, id);
+  if (c >= 0.01) out.push('<p class="small">' + esc(t('region.cult', { n: fmtPct(c) })) + '</p>');
+  const left = k => (r[k] || 0) - game.day;
+  if (left('leverage') > 0) out.push('<p class="small">' + esc(t('region.leverage', { n: fmtPct(CONFIG.leverage), d: left('leverage') })) + '</p>');
+  if (left('quiet') > 0) out.push('<p class="small">' + esc(t('region.watched', { d: left('quiet') })) + '</p>');
+  if (left('weak') > 0 && w) out.push('<p class="small">' + esc(t('region.weak', { d: left('weak') })) + '</p>');
+  if (r.govSince) out.push('<p class="note small">' + esc(t('region.gov', { date: fmtDate(r.govSince) })) + '</p>');
+  return out.join('');
+}
+
 function renderRegionPane() {
   const el = $('#pane-region');
-  const id = ui.selected;
+  let id = ui.selected;
+  if (id && ownerOf(game, id) !== id) id = ui.selected = ownerOf(game, id);
   if (!id) {
     const key = 'none' + lang;
     if (ui.keys.region !== key) { el.innerHTML = '<p class="empty">' + esc(t('region.none')) + '</p>'; ui.keys.region = key; }
@@ -1562,30 +2510,43 @@ function renderRegionPane() {
   }
   const r = game.regions[id];
   const d = REGION[id];
-  const evs = game.events.filter(ev => ev.regionId === id);
-  const key = [lang, id, r.connected, r.wantsBack, r.dataCenters, refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const lands = realmOf(game, id);
+  const others = lands.filter(x => x !== id);
+  const evs = game.events.filter(ev => lands.indexOf(ev.regionId) >= 0);
+  const dcs = realmDataCenters(game, id);
+  const key = [lang, id, r.connected, r.wantsBack, dcs, others.join(','), r.puppet, refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
+    const shares = realmFaith(game, id);
+    const faithSum = Object.keys(shares).reduce((s2, x) => s2 + shares[x], 0);
     el.innerHTML =
-      '<div class="pane-head"><h2>' + esc(tx(d.name)) + '</h2><span class="status ' + (r.connected ? 'ok' : 'off') + '">' +
-      esc(t(r.connected ? 'region.connected' : 'region.disconnected')) + '</span></div>' +
-      '<p class="meta">' + esc(t('region.population', { n: fmtInt(d.pop) })) + '. ' + esc(t('region.dc', { n: r.dataCenters })) + '.</p>' +
+      '<div class="pane-head"><h2>' + esc(tx(d.name)) + '</h2>' + (r.puppet ? '<span class="tag puppet-tag">' + esc(t('act.puppetTag')) + '</span>' : '') +
+      '<span class="status ' + (r.connected ? 'ok' : 'off') + '">' + esc(t(r.connected ? 'region.connected' : 'region.disconnected')) + '</span></div>' +
+      '<p class="meta">' + esc(t('region.population', { n: fmtInt(realmPop(game, id)) })) + '. ' + esc(t('region.dc', { n: dcs, m: CONFIG.dcMax * lands.length })) + '.</p>' +
+      (others.length ? '<p class="small">' + esc(t('region.realm', { list: others.map(x => tx(REGION[x].name)).join(', ') })) + '</p>' +
+        others.map(x => '<p class="note small">' + esc(tx(REGION[x].name)) + ': ' + esc(t('region.occupied', { owner: tx(d.name), date: fmtDate(game.regions[x].conquered || 0) })) + '</p>').join('') : '') +
       (r.connected ? '' : '<p class="note">' + esc(t('region.lastKnown', { date: fmtDate(r.lastKnown ? r.lastKnown.day : game.day) })) + '. ' +
         esc(r.wantsBack ? t('region.wantsBack', { n: CONFIG.wantBottom, m: fmtPct(CONFIG.wantReconnectAt) }) : t('region.disconnectedNote', { n: fmtPct(CONFIG.reconnectAt) })) + '</p>') +
       '<div class="bars">' + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       refusalNote(id) +
+      '<div class="dyn" data-dyn></div>' +
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
       structSection(r) +
       '<h3>' + esc(t('region.stance')) + '</h3><ul class="traits">' + d.traits.map(tr =>
         '<li><strong>' + esc(tx(TRAITS[tr].name)) + '</strong> ' + esc(tx(TRAITS[tr].desc)) + '</li>').join('') + '</ul>' +
+      '<p class="small">' + esc(faithSum >= 0.2 ? t('region.faiths', { list: faithList(shares) }) : t('region.secular')) + '</p>' +
       (r.connected ? '<h3>' + esc(t('region.events')) + '</h3>' + (evs.length ? '<ul class="evlist">' + evs.map(eventRow).join('') + '</ul>' :
         '<p class="empty small">' + esc(t('region.noEvents')) + '</p>') : '');
     ui.panes.region = collectBars(el);
     ui.panes.regionLeft = $$('[data-left]', el);
+    ui.panes.regionDyn = $('[data-dyn]', el);
+    ui.panes.regionDynHtml = null;
   }
-  const s = shown(game, id);
-  INDICATORS.forEach(k => setBar(ui.panes.region[k], k, s[k]));
+  const s2 = realmAvg(game, id, true);
+  INDICATORS.forEach(k => setBar(ui.panes.region[k], k, s2[k]));
+  const dyn = regionDyn(id);
+  if (dyn !== ui.panes.regionDynHtml) { ui.panes.regionDyn.innerHTML = dyn; ui.panes.regionDynHtml = dyn; }
   updateLeft(ui.panes.regionLeft);
 }
 
@@ -1621,7 +2582,7 @@ function structSection(r) {
 function eventRow(ev) {
   const def = EVENT[ev.eventId];
   return '<li><button class="evrow" data-event="' + ev.uid + '"><span class="evdot" style="--pc:' + def.color + '"></span>' +
-    '<span class="evname">' + esc(tx(def.name)) + (ui.tab === 'events' || !ui.selected ? '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' : '') + '</span>' +
+    '<span class="evname">' + esc(tx(def.name)) + (ui.tab === 'events' || !ui.selected || ev.regionId !== ui.selected ? '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' : '') + '</span>' +
     '<span class="evleft num" data-left="' + ev.uid + '"></span></button></li>';
 }
 
@@ -1632,9 +2593,41 @@ function updateLeft(list) {
   });
 }
 
+const SCORE_KEYS = ['climate', 'peace', 'health', 'hunger', 'happiness', 'liberty'];
+
+function worldCrises() {
+  const out = [];
+  game.wars.forEach(w => {
+    out.push('<li class="bad-line">' + esc(t('world.warLine', { a: w.a.map(x => tx(REGION[x].name)).join(', '), b: w.b.map(x => tx(REGION[x].name)).join(', '),
+      n: fmtPct(w.level), f: frontText(w, w.a[0]) })) + '</li>');
+  });
+  if (game.pandemic) {
+    const lv = Object.keys(game.pandemic.lv).map(x => game.pandemic.lv[x]);
+    out.push('<li class="bad-line">' + esc(t('world.plagueLine', { n: lv.length, m: fmtPct(lv.reduce((a, b) => a + b, 0) / (lv.length || 1)) })) + '</li>');
+  }
+  return out.length ? '<ul class="crises small">' + out.join('') + '</ul>' : '<p class="note small">' + esc(t('world.noCrises')) + '</p>';
+}
+
+function worldCult() {
+  const K = game.cult;
+  if (!K) return '<p class="note small">' + esc(t('world.cultNone')) + '</p>';
+  const st = K.stance || 'none';
+  return '<p class="small">' + esc(t('world.cultLine', { n: fmtPct(cultWorld(game)) })) + ' ' + esc(t('world.cultStance.' + st)) + '</p>' +
+    '<div class="foot-btns cult-btns">' +
+    (K.stance !== 'embrace' ? '<button class="btn small-btn" data-cult="embrace">' + esc(t('world.cultEmbrace')) + '</button>' : '') +
+    (K.stance !== 'distance' ? '<button class="btn small-btn" data-cult="distance">' + esc(t('world.cultDistance')) + '</button>' : '') + '</div>';
+}
+
+function coverButton() {
+  const floor = suspicionFloor(game);
+  return '<button class="btn small-btn" data-cover' + (game.compute < CONFIG.coverCost || game.suspicion <= floor + 0.005 ? ' disabled' : '') + '>' +
+    esc(t('act.cover', { c: CONFIG.coverCost })) + '</button><p class="note small">' + esc(t('act.coverHelp', { n: fmtPct(CONFIG.coverDrop), m: fmtPct(floor) })) + '</p>';
+}
+
 function renderWorldPane() {
   const el = $('#pane-world');
   const key = lang;
+  const E = CONFIG.epilogue;
   if (ui.keys.world !== key) {
     ui.keys.world = key;
     el.innerHTML =
@@ -1643,15 +2636,24 @@ function renderWorldPane() {
       '<div class="bars">' + barRow('climate', t('ind.climate')) + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       '<p class="note small">' + esc(t('world.averages')) + '</p>' +
       '<div class="pane-actions"><button class="btn primary" data-act="world">' + esc(t('world.act')) + '</button></div>' +
+      '<h3>' + esc(t('world.objectives')) + '</h3><div class="bars">' + SCORE_KEYS.map(k => barRow('s-' + k, t('score.' + k))).join('') + '</div>' +
+      '<p class="note small">' + esc(t('world.objectivesHelp', { a: fmtPct(E.golden), b: fmtPct(E.floor), c: fmtPct(E.trustHigh), d: fmtPct(E.fearHigh) })) + '</p>' +
+      '<p class="note small">' + esc(t('world.lose', { a: fmtPct(CONFIG.coalitionAt), n: CONFIG.countdownDays })) + '</p>' +
+      '<h3>' + esc(t('world.crises')) + '</h3><div data-w="crises"></div>' +
       '<dl class="facts">' +
       '<dt>' + esc(t('ind.compute')) + '</dt><dd data-w="compute"></dd>' +
       '<dt>' + esc(t('ind.dc')) + '</dt><dd data-w="dc"></dd>' +
       '<dt>' + esc(t('world.goodStruct')) + '</dt><dd class="num" data-w="good"></dd>' +
       '<dt>' + esc(t('world.badStruct')) + '</dt><dd class="num" data-w="bad"></dd>' +
-      '<dt>' + esc(t('world.fusionLabel')) + '</dt><dd data-w="fusion"></dd>' +
       '<dt>' + esc(t('world.techLabel')) + '</dt><dd data-w="tech"></dd>' +
       '</dl>' +
+      '<p class="small fusion"><strong>' + esc(t('world.fusionLabel')) + ':</strong> <span data-w="fusion"></span></p>' +
       '<h3>' + esc(t('world.techHead')) + '</h3><div class="techs" data-w="techList"></div>' +
+      '<h3>' + esc(t('world.faiths')) + '</h3><div class="bars">' + TRADITIONS.map(x => barRow('f-' + x.id, tx(x.name))).join('') + '</div>' +
+      '<p class="note small">' + esc(t('world.faithsHelp')) + '</p>' +
+      '<h3>' + esc(t('world.cult')) + '</h3><div data-w="cult"></div>' +
+      '<h3>' + esc(t('world.covertHead')) + '</h3><p class="small num" data-w="covert"></p>' +
+      '<div class="bars">' + barRow('susp', t('world.suspicion')) + '</div><p class="note small">' + esc(t('world.suspicionHelp')) + '</p><div data-w="cover"></div>' +
       '<div class="bars">' + barRow('precedent', t('world.precedent')) + '</div><p class="note small">' + esc(t('world.precedentHelp')) + '</p>' +
       '<div class="bars">' + barRow('disc', t('world.disconnected')) + '</div><p class="note small">' +
       esc(t('world.coalitionHelp', { a: fmtPct(CONFIG.coalitionAt), b: fmtPct(CONFIG.coalitionStopAt) })) + '</p>' +
@@ -1660,24 +2662,33 @@ function renderWorldPane() {
       '<dt>' + esc(t('end.direct')) + '</dt><dd class="num" data-w="direct"></dd>' +
       '<dt>' + esc(t('end.punish')) + '</dt><dd class="num" data-w="punish"></dd>' +
       '<dt>' + esc(t('end.forgive')) + '</dt><dd class="num" data-w="forgive"></dd>' +
-      '<dt>' + esc(t('end.peakHate')) + '</dt><dd class="num" data-w="peak"></dd></dl>';
+      '<dt>' + esc(t('end.conquests')) + '</dt><dd class="num" data-w="conq"></dd>' +
+      '<dt>' + esc(t('end.peakHate')) + '</dt><dd class="num" data-w="peak"></dd></dl>' +
+      '<h3>' + esc(t('world.mapKey')) + '</h3><ul class="mapkey small">' +
+      ['dc', 'st', 'pin', 'rej', 'war', 'plague', 'realm'].map(k => '<li>' + esc(t('world.key.' + k)) + '</li>').join('') + '</ul>';
     ui.panes.world = collectBars(el);
     ui.panes.worldText = {};
+    ui.panes.worldHtml = {};
     $$('[data-w]', el).forEach(n => { ui.panes.worldText[n.getAttribute('data-w')] = n; });
   }
   const w = worldAverages(game, true);
   const b = ui.panes.world;
   setBar(b.climate, 'climate', game.climate);
   INDICATORS.forEach(k => setBar(b[k], k, w[k]));
+  const sc = computeScores(game).scores;
+  SCORE_KEYS.forEach(k => setBar(b['s-' + k], 'climate', sc[k]));
+  TRADITIONS.forEach(x => setBar(b['f-' + x.id], 'trust', game.faith[x.id]));
+  setBar(b.susp, 'hate', game.suspicion);
   setBar(b.precedent, 'hate', game.precedent);
   setBar(b.disc, 'hate', disconnectedShare(game));
   const x = ui.panes.worldText;
+  const html = (k, v) => { if (ui.panes.worldHtml[k] !== v) { x[k].innerHTML = v; ui.panes.worldHtml[k] = v; } };
   x.remaining.textContent = t('world.remaining', { n: fmtInt(CONFIG.totalDays - game.day) });
   x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), c: fmtInt(computeCap(game)), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
   x.bad.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], false), 0);
-  x.fusion.textContent = game.fusionReady ? t('world.fusionReady') : t('world.fusionLine', { a: worldLevels(game, 'renewables'), b: CONFIG.fusionRenewables });
+  x.fusion.textContent = game.fusionReady ? t('world.fusionReady2') : t('world.fusionLine2', { a: worldLevels(game, 'renewables'), b: CONFIG.fusionRenewables });
   x.tech.textContent = t('world.techLine', { a: game.tech.length, b: DISCOVERIES.length });
   const tk = lang + game.tech.length;
   if (x.techList.dataset.k !== tk) {
@@ -1687,16 +2698,26 @@ function renderWorldPane() {
           esc(tx(REGION[m.region].name)) + ', ' + esc(fmtDate(m.day)) + '</span><br><span class="small">' + esc(techEffect(TECH[m.id])) + '</span></li>').join('') + '</ul>'
       : '<p class="note small">' + esc(t('world.techNone')) + '</p>';
   }
+  html('crises', worldCrises());
+  html('cult', worldCult());
+  html('cover', coverButton());
+  x.covert.textContent = t('world.covertLine', { a: game.stats.covert || 0, b: game.stats.exposed || 0, c: puppetOwners(game).length });
   x.hard.textContent = game.stats.hardPolicies;
   x.direct.textContent = game.stats.directActions;
   x.punish.textContent = game.stats.punishments;
   x.forgive.textContent = game.stats.forgiveness;
+  x.conq.textContent = game.stats.conquests || 0;
   x.peak.textContent = fmtPct(game.stats.peakHate);
 }
 
 // Event arrivals in the log reopen their card; the rest is plain text.
-const FEED_WATCH = ['feed.wantsBack', 'feed.unlocked', 'feed.fusionReady', 'feed.tech'];
+const FEED_WATCH = ['feed.wantsBack', 'feed.unlocked', 'feed.fusionReady', 'feed.tech', 'feed.cult', 'feed.puppet'];
 function feedWatch(f) { return f.kind === 'bad' || FEED_WATCH.indexOf(f.key) >= 0; }
+// open events and what became of them, wars, contagion: without the refusals
+const FEED_CRISIS = ['feed.event', 'feed.eventGlobal', 'feed.expired', 'feed.missed', 'feed.resolved', 'feed.resolvedTrust', 'feed.seized', 'feed.seizedTrust',
+  'feed.war', 'feed.warJoin', 'feed.warEnd', 'feed.conquest', 'feed.secession', 'feed.independent', 'feed.pandemic', 'feed.plagueIn', 'feed.plagueOut',
+  'feed.plagueEnd', 'feed.cult', 'feed.exposed', 'feed.puppetFall', 'feed.disconnected', 'feed.reconnected', 'feed.coalition'];
+function feedCrisis(f) { return FEED_CRISIS.indexOf(f.key) >= 0; }
 
 // consecutive lines that say the same thing about the same region become one line with a count
 function feedRuns(list) {
@@ -1728,16 +2749,16 @@ function renderEventsPane() {
   if (ui.keys.events !== key) {
     ui.keys.events = key;
     const watchCount = game.feed.filter(f => feedWatch(f) && game.day - f.day <= 60).length;
-    const feedList = ui.feedFilter === 'watch' ? game.feed.filter(feedWatch) : (game.feed.length > 1 || game.day > 0 ? game.feed : []);
+    const feedList = ui.feedFilter === 'watch' ? game.feed.filter(feedWatch) : ui.feedFilter === 'crisis' ? game.feed.filter(feedCrisis) : (game.feed.length > 1 || game.day > 0 ? game.feed : []);
     el.innerHTML =
       '<div class="events-cols"><div><h3>' + esc(t('events.open')) + '</h3>' +
       (game.events.length ? '<ul class="evlist">' + game.events.slice().sort((a, b) => a.deadline - b.deadline).map(eventRow).join('') + '</ul>'
         : '<p class="empty small">' + esc(t('events.none')) + '</p>') + '</div>' +
       '<div><div class="feed-head"><h3>' + esc(t('events.feed')) + '</h3><div class="feed-filter" role="radiogroup">' +
-      ['all', 'watch'].map(v => '<button class="ff" role="radio" data-feedfilter="' + v + '" aria-checked="' + (ui.feedFilter === v) + '">' +
+      ['all', 'crisis', 'watch'].map(v => '<button class="ff" role="radio" data-feedfilter="' + v + '" aria-checked="' + (ui.feedFilter === v) + '">' +
         esc(t('events.filter.' + v)) + (v === 'watch' && watchCount ? ' <span class="num">' + watchCount + '</span>' : '') + '</button>').join('') + '</div></div>' +
       (feedList.length ? '<ol class="feed">' + feedRuns(feedList).map(x => feedRow(x.f, x.n)).join('') + '</ol>'
-        : '<p class="empty small">' + esc(t(ui.feedFilter === 'watch' ? 'events.watchEmpty' : 'events.feedEmpty')) + '</p>') + '</div></div>';
+        : '<p class="empty small">' + esc(t(ui.feedFilter === 'watch' ? 'events.watchEmpty' : ui.feedFilter === 'crisis' ? 'events.crisisEmpty' : 'events.feedEmpty')) + '</p>') + '</div></div>';
     ui.panes.eventsLeft = $$('[data-left]', el);
   }
   updateLeft(ui.panes.eventsLeft);
@@ -1758,7 +2779,11 @@ function renderTop() {
   setNum($('#compute'), game.compute);
   const cap = computeCap(game);
   $('#compute-cap').textContent = '/' + fmtInt(cap);
-  $('#regen').textContent = game.compute >= cap ? t('top.full') : t('top.regen', { n: regenRate(game).toFixed(1) });
+  const full = game.compute >= cap;
+  $('#regen').textContent = full ? t('top.full') : t('top.regen', { n: regenRate(game).toFixed(1) });
+  $('#regen').classList.toggle('warn', full);
+  if (full && !ui.wasFull && !game.ended) toast(t('toast.full'), 'bad');
+  ui.wasFull = full;
   const running = !game.paused && !game.ended;
   $('#btn-pause').setAttribute('aria-pressed', String(!running));
   $('#btn-pause').setAttribute('aria-label', t(running ? 'top.pause' : 'top.resume'));
@@ -1806,7 +2831,7 @@ function renderTick() {
 
 // ------------------------------------------------------------ selection
 function selectRegion(id) {
-  ui.selected = id;
+  ui.selected = id ? ownerOf(game, id) : id;
   if (ui.tab !== 'region') ui.tab = 'region';
   renderMap();
   renderTabs();
@@ -1850,92 +2875,161 @@ function closeModal() {
 // ------------------------------------------------------------ action sheet
 function openSheet(target, policyId, mode) {
   const list = sheetPolicies(target);
-  ui.sheet = { target: target, policyId: policyId || list[0].id, mode: mode || 'order', scanned: false };
+  const pick = list.find(p => p.id === policyId) || list[0];
+  ui.sheet = { target: target, policyId: pick.id, mode: mode || 'advice', scanned: false };
   fixSheetMode();
   openModal('sheet');
   renderSheet();
 }
 
 function sheetPolicies(target) {
-  if (target === 'world') return POLICIES.filter(p => !p.regionOnly);
-  if (!game.regions[target].connected) return [POLICY.message];
-  return POLICIES;
+  return POLICIES.filter(p => policyAvailable(game, target, p));
+}
+
+function sheetModes(target, p) {
+  const m = modesFor(game, target, p);
+  return target === 'world' ? m.filter(x => x !== 'covert' && x !== 'puppet') : m;
 }
 
 function fixSheetMode() {
   const s = ui.sheet;
   const p = POLICY[s.policyId];
-  if (s.target !== 'world' && !game.regions[s.target].connected) s.mode = 'advice';
-  if (policyModes(p).indexOf(s.mode) < 0) s.mode = policyModes(p)[0] === 'advice' ? 'order' : policyModes(p)[0];
+  if (s.target !== 'world' && !game.regions[s.target].connected) { s.mode = 'advice'; return; }
+  const m = sheetModes(s.target, p);
+  if (m.indexOf(s.mode) < 0) s.mode = m.indexOf('advice') >= 0 ? 'advice' : m[0];
+}
+
+// what a policy does beyond its indicators: wars, contagion, faiths, the shadow tools
+function extraLines(s, p, f) {
+  const C = CONFIG;
+  const out = [];
+  const world = s.target === 'world';
+  const eff = C.modes[s.mode].effect;
+  const w = world ? null : warOf(game, s.target);
+  if (f.realm.length) out.push({ cls: '', text: t('act.realm', { list: f.realm.map(x => tx(REGION[x].name)).join(', ') }) });
+  if (p.id === 'support' && w) {
+    out.push({ cls: 'good', text: t('act.supportSide', { n: Math.round(C.warSupport * eff * 100), side: tx(REGION[s.target].name) }) });
+    if (s.mode !== 'covert' && s.mode !== 'puppet') out.push({ cls: 'warn', text: t('act.enemyHate', { n: fmtPct(C.warSupportHate) }) });
+  }
+  if (w && (p.id === 'peace' || p.id === 'sanctions' || p.id === 'blackout')) out.push({ cls: 'good', text: t('act.calm', { n: C.warCalmDays }) });
+  if (p.id === 'blackout') out.push({ cls: '', text: t('act.useBlackout') });
+  if (p.id === 'sanctions') out.push({ cls: '', text: t('act.useSanctions') });
+  if (p.id === 'censorship') out.push({ cls: '', text: t('act.useCensor') });
+  if (p.id === 'surveil') out.push({ cls: '', text: t('act.useSurveil', { n: fmtPct(1 - C.quietCut) }) });
+  if (p.id === 'blackmail') out.push({ cls: '', text: t('act.useBlackmail', { n: fmtPct(C.leverage) }) });
+  if (p.id === 'rigged') out.push({ cls: '', text: t('act.useRigged', { n: C.rigYears }) });
+  if (p.id === 'invade' && !world) {
+    const att = puppetAttacker(game, s.target);
+    if (att) out.push({ cls: 'warn', text: t('act.invadeBy', { region: tx(REGION[att].name) }) });
+  }
+  if (p.id === 'health' && !world) {
+    const L = Math.max.apply(null, realmOf(game, s.target).map(x => plagueLevel(game, x)));
+    if (L > 0) out.push({ cls: 'good', text: t('act.cure', { a: fmtPct(L), b: fmtPct(Math.max(0, L - C.pandCure * eff)) }) });
+  }
+  const shares = world ? null : realmFaith(game, s.target);
+  if (shares) {
+    const line = sign => Object.keys(shares).filter(x => shares[x] >= 0.1).map(x => tx(TRAD[x].name) + ' ' + sign).join(', ');
+    if (p.faith && line('+').length) out.push({ cls: 'good', text: t('act.faithLine', { list: line('+') }) });
+    if ((p.hard && s.mode !== 'covert' && s.mode !== 'puppet') || s.mode === 'direct') {
+      const l = line('−');
+      if (l) out.push({ cls: 'warn', text: t('act.faithHard', { list: l }) });
+    }
+  }
+  return out;
+}
+
+function policyButton(s, q) {
+  const m = sheetModes(s.target, q);
+  const qa = { target: s.target, policyId: q.id, mode: m.indexOf(s.mode) >= 0 ? s.mode : (m.indexOf('advice') >= 0 ? 'advice' : m[0]) };
+  const closes = (s.target === 'world' ? REGION_IDS.filter(id => game.regions[id].connected) : realmOf(game, s.target)).some(id =>
+    game.events.some(ev => ev.regionId === id && EVENT[ev.eventId].suggested.indexOf(q.id) >= 0));
+  return '<button class="policy' + (q.hard || q.shadow ? ' hard' : '') + '" role="radio" aria-checked="' + (q.id === s.policyId) + '" data-policy="' + q.id + '">' +
+    '<span class="pname">' + esc(tx(q.name)) + (q.hard ? '<span class="tag">' + esc(t('act.hard')) + '</span>' : '') +
+    (closes ? '<span class="tag closes">' + esc(t('act.closesTag')) + '</span>' : '') + '</span>' +
+    '<span class="pcost num">' + actionCost(game, qa) + '</span></button>';
 }
 
 function renderSheet() {
   const s = ui.sheet;
   if (!s) return;
+  const C = CONFIG;
   const body = $('#modal-body');
   const p = POLICY[s.policyId];
   const a = { target: s.target, policyId: s.policyId, mode: s.mode };
   const f = forecastAction(game, a, s.scanned);
   const disc = s.target !== 'world' && !game.regions[s.target].connected;
   const isWorld = s.target === 'world';
+  const puppet = !isWorld && game.regions[s.target].puppet;
+  const secret = s.mode === 'covert' || s.mode === 'puppet';
   const targetName = isWorld ? t('act.world') : tx(REGION[s.target].name);
   const targetSub = isWorld ? t('act.worldCount', { n: f.n }) : '';
-  const scanCost = isWorld ? CONFIG.scanCostGlobal : CONFIG.scanCost;
+  const scanCost = isWorld ? C.scanCostGlobal : C.scanCost;
 
   let chance;
-  if (s.mode === 'direct') chance = t('act.certain');
+  if (certainMode(s.mode)) chance = t('act.certain');
   else if (f.blur === 0) chance = t('act.exact', { a: fmtPct(f.exact) });
   else chance = t('act.range', { a: fmtPct(f.lo), b: fmtPct(f.hi) });
 
   const effects = p.id === 'datacenter'
     ? [t('act.dcEffect', { n: dcCapEach(game) }),
-       t('act.dcFear', { a: fmtPct(CONFIG.dcFear + (s.mode === 'direct' ? CONFIG.dcFearDirect : 0)), b: fmtPct(CONFIG.dcWorldFear) })]
+       t('act.dcFear', { a: fmtPct(C.dcFear + (s.mode === 'direct' ? C.dcFearDirect : 0)), b: fmtPct(C.dcWorldFear) })]
     : deltaList(f.effects);
   const sides = [];
   if (f.side) {
     sides.push(t('act.sideHere', { list: joinList(deltaList(f.side)) }));
-    sides.push(t('act.sideWorld', { list: joinList(deltaList({ trust: -CONFIG.directTrustWorld })) }));
+    sides.push(t('act.sideWorld', { list: joinList(deltaList({ trust: -C.directTrustWorld })) }));
   }
   const blockedMsg = f.blocked ? t(f.blocked.key, f.blocked.vars) : '';
-  const closes = q => (isWorld ? REGION_IDS.filter(id => game.regions[id].connected) : [s.target]).some(id =>
-    game.events.some(ev => ev.regionId === id && EVENT[ev.eventId].suggested.indexOf(q.id) >= 0));
-  const modeAllowed = m => policyModes(p).indexOf(m) >= 0 && (!disc || m === 'advice');
-  const band = s.mode === 'direct' ? [1, 1] : [f.lo, f.hi];
+  const modes = puppet && p.id !== 'puppet' ? ['puppet'] : MODES;
+  const allowed = sheetModes(s.target, p);
+  const modeAllowed = m => allowed.indexOf(m) >= 0 && (!disc || m === 'advice');
+  const band = certainMode(s.mode) ? [1, 1] : [f.lo, f.hi];
+  const list = sheetPolicies(s.target);
+  // the shadow group: what only works in secret, and what a puppet does for you
+  const dark = q => q.shadow || q.id === 'puppet' || q.id === 'invade';
+  const plain = list.filter(q => !dark(q)), shadow = list.filter(dark);
+
+  let secretBlock = '';
+  if (secret && !isWorld) {
+    secretBlock = '<div class="chance risk"><span>' + esc(t('act.risk')) + '</span><strong class="num">' + fmtPct(f.risk) + '%</strong></div>' +
+      '<p class="note small">' + esc(t('act.riskNote', { a: fmtPct(game.suspicion), b: fmtPct(f.suspAfter) })) + '</p>' +
+      '<p class="small warn">' + esc(s.mode === 'puppet'
+        ? t('act.ifPuppetFalls', { a: fmtPct(C.puppetFallTrust), b: fmtPct(C.puppetFallHate), c: fmtPct(C.puppetFallWorld) })
+        : t('act.ifExposed', { a: fmtPct(C.exposeTrust), b: fmtPct(C.exposeHate), c: fmtPct(C.exposeWorldTrust) })) + '</p>' + coverButton();
+  }
+  const modeDesc = t('mode.' + s.mode + '.desc', { n: fmtPct(C.adviceNag), m: C.refuseWindow });
 
   body.innerHTML =
     '<div class="sheet">' +
-    '<header class="sheet-head"><div><span class="eyebrow-small">' + esc(t('act.target')) + '</span><h2>' + esc(targetName) + '</h2>' +
+    '<header class="sheet-head"><div><span class="eyebrow-small">' + esc(t('act.target')) + '</span><h2>' + esc(targetName) +
+    (puppet ? ' <span class="tag puppet-tag">' + esc(t('act.puppetTag')) + '</span>' : '') +
+    (!isWorld && warOf(game, s.target) ? ' <span class="tag">' + esc(t('act.warTag')) + '</span>' : '') + '</h2>' +
     (targetSub ? '<span class="meta">' + esc(targetSub) + '</span>' : '') + sheetStance(s.target) + '</div>' +
     '<button class="icon-btn" data-close aria-label="' + esc(t('aria.close')) + '">' + ICONS.close + '</button></header>' +
     '<div class="sheet-scroll"><div class="sheet-cols"><div class="col">' +
-    '<h3>' + esc(t('act.policy')) + '</h3><div class="policies" role="radiogroup">' +
-    sheetPolicies(s.target).map(q => {
-      const qa = { target: s.target, policyId: q.id, mode: policyModes(q).indexOf(s.mode) >= 0 ? s.mode : policyModes(q)[policyModes(q).length > 2 ? 1 : 0] };
-      return '<button class="policy' + (q.hard ? ' hard' : '') + '" role="radio" aria-checked="' + (q.id === s.policyId) + '" data-policy="' + q.id + '">' +
-        '<span class="pname">' + esc(tx(q.name)) + (q.hard ? '<span class="tag">' + esc(t('act.hard')) + '</span>' : '') +
-        (closes(q) ? '<span class="tag closes">' + esc(t('act.closesTag')) + '</span>' : '') + '</span>' +
-        '<span class="pcost num">' + actionCost(game, qa) + '</span></button>';
-    }).join('') + '</div>' +
+    '<h3>' + esc(t('act.policy')) + '</h3><div class="policies" role="radiogroup">' + plain.map(q => policyButton(s, q)).join('') + '</div>' +
+    (shadow.length ? '<h4 class="shadow-head">' + esc(t('act.shadowHead')) + '</h4><div class="policies" role="radiogroup">' + shadow.map(q => policyButton(s, q)).join('') + '</div>' : '') +
     '<p class="pdesc">' + esc(tx(p.desc)) + '</p></div><div class="col">' +
-    '<h3>' + esc(t('act.mode')) + '</h3><div class="modes" role="radiogroup">' +
-    MODES.map(m => '<button class="mode" role="radio" data-mode="' + m + '" aria-checked="' + (s.mode === m) + '"' + (modeAllowed(m) ? '' : ' disabled') + '>' +
+    '<h3>' + esc(t('act.mode')) + '</h3><div class="modes' + (modes.length > 3 ? ' four' : '') + '" role="radiogroup">' +
+    modes.map(m => '<button class="mode" role="radio" data-mode="' + m + '" aria-checked="' + (s.mode === m) + '"' + (modeAllowed(m) ? '' : ' disabled') + '>' +
       esc(t('mode.' + m)) + '</button>').join('') + '</div>' +
-    '<p class="pdesc">' + esc(t('mode.' + s.mode + '.desc')) + '</p>' +
+    '<p class="pdesc">' + esc(modeDesc) + '</p>' +
     '<section class="forecast"><h3>' + esc(t('act.forecast')) + '</h3>' +
     '<div class="chance"><span>' + esc(t(isWorld ? 'act.chanceAvg' : 'act.chance')) + '</span><strong class="num">' + esc(chance) + '</strong></div>' +
     '<div class="band" aria-hidden="true"><span class="band-fill" style="transform:translateX(' + (band[0] * 100).toFixed(1) + '%) scaleX(' + Math.max(0.01, band[1] - band[0]).toFixed(3) + ')"></span>' +
-    '<span class="band-mark" style="transform:translateX(' + (f.exact * 100).toFixed(1) + '%)"' + (f.blur > 0 || s.mode === 'direct' ? ' hidden' : '') + '></span></div>' +
-    (s.mode !== 'direct' ? '<p class="note small">' + esc(f.blur === 0 ? t('act.exactNote') : f.residual ? t('act.residualNote', { n: fmtPct(CONFIG.scanResidual) }) : t('act.blurNote', { n: fmtPct(f.blur) })) + '</p>' : '') +
-    (isWorld ? '<p class="small">' + esc(f.blur === 0 || s.mode === 'direct' ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
+    '<span class="band-mark" style="transform:translateX(' + (f.exact * 100).toFixed(1) + '%)"' + (f.blur > 0 || certainMode(s.mode) ? ' hidden' : '') + '></span></div>' +
+    (!certainMode(s.mode) ? '<p class="note small">' + esc(f.blur === 0 ? t('act.exactNote') : f.residual ? t('act.residualNote', { n: fmtPct(C.scanResidual) }) : t('act.blurNote', { n: fmtPct(f.blur) })) + '</p>' : '') +
+    secretBlock +
+    (isWorld ? '<p class="small">' + esc(f.blur === 0 || certainMode(s.mode) ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
     (f.skipped ? '<p class="small warn">' + esc(t('act.skipped', { n: f.skipped })) + '</p>' : '') +
-    '<h4>' + esc(t('act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
-    (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side)) +
+    (p.special && p.id !== 'datacenter' ? '' : '<h4>' + esc(t('act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
+      (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side))) +
     (sides.length ? '<h4>' + esc(t('act.side')) + '</h4><p class="small warn">' + esc(sides.join('. ')) + '</p>' : '') +
-    buildLines(s, p).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
-    (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(CONFIG.directImmediate) })) + '</p>' : '') +
+    buildLines(s, p).concat(extraLines(s, p, f)).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
+    (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(C.directImmediate) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
-    (s.mode !== 'direct' ? '<button class="btn small-btn" data-scan' + (s.scanned || game.compute < scanCost ? ' disabled' : '') + '>' +
-      esc(s.scanned ? t('act.scanDone') : t('act.scan', { c: scanCost })) + '</button>' : '') +
+    (!certainMode(s.mode) ? '<button class="btn small-btn" data-scan' + (s.scanned || game.compute < scanCost ? ' disabled' : '') + '>' +
+      esc(s.scanned ? t('act.scanDone') : t('act.scan', { c: scanCost })) + '</button><p class="note small">' + esc(t('act.scanHelp')) + '</p>' : '') +
     '</section></div></div></div>' +
     '<footer class="sheet-foot"><div class="costline"><span>' + esc(t('act.cost')) + '</span> <strong class="num">' +
     esc(t('act.costLine', { c: f.cost, h: fmtInt(game.compute) })) + '</strong>' +
@@ -1944,12 +3038,13 @@ function renderSheet() {
     '<button class="btn primary" data-confirm' + (f.blocked ? ' disabled' : '') + '>' + esc(t('act.confirm')) + '</button></div></footer></div>';
 }
 
-const ACTION_KEYS = ['feed.adopted', 'feed.ignored', 'feed.complied', 'feed.refused', 'feed.direct', 'feed.directNow'];
+const ACTION_KEYS = ['feed.adopted', 'feed.ignored', 'feed.complied', 'feed.refused', 'feed.direct', 'feed.directNow', 'feed.covert', 'feed.exposed',
+  'feed.puppet', 'feed.puppetAct', 'feed.puppetFall', 'feed.war', 'feed.dcBuilt'];
 
 // Trust, fear and hate decide whether an order is obeyed: they stay in view while choosing.
 function sheetStance(target) {
   const isWorld = target === 'world';
-  const v = isWorld ? worldAverages(game, true) : shown(game, target);
+  const v = isWorld ? worldAverages(game, true) : realmAvg(game, target, true);
   const cells = ['trust', 'fear', 'hate'].map(k =>
     '<div><dt>' + esc(t('layer.' + k)) + '</dt><dd class="num">' + fmtPct(v[k]) + '</dd></div>').join('');
   let extra = '';
@@ -1963,7 +3058,7 @@ function sheetStance(target) {
 // what the policy would change, shown as now -> after for each indicator it touches
 function beforeAfter(target, effects, side) {
   const isWorld = target === 'world';
-  const now = isWorld ? worldAverages(game, true) : shown(game, target);
+  const now = isWorld ? worldAverages(game, true) : realmAvg(game, target, true);
   const all = Object.assign({}, effects);
   if (side) for (const k in side) all[k] = (all[k] || 0) + side[k];
   const rows = INDICATORS.filter(k => all[k] != null && Math.round(all[k] * 100) !== 0).map(k => {
@@ -1984,6 +3079,7 @@ function buildLines(s, p) {
   const out = [];
   const world = s.target === 'world';
   const amount = (CONFIG.structProgress[s.mode] || 0) * (world ? CONFIG.structWorldShare : 1);
+  if (POLICY[s.policyId].special) return out;
   STRUCTURES.forEach(st => {
     const name = tx(st.name);
     if (st.from && st.from.indexOf(p.id) >= 0 && amount > 0) {
@@ -1991,6 +3087,7 @@ function buildLines(s, p) {
       if (world) { out.push({ cls: cls, text: t('act.buildsWorld', { name: name, p: Math.round(amount * 100) }) }); return; }
       const r = game.regions[s.target];
       const L = lvl(r, st.id), max = structMax(st.id);
+      if (amount <= 0) return;
       if (L >= max) { out.push({ cls: 'muted', text: t('act.buildsMax', { name: name }) }); return; }
       const prog = ((r.sprog && r.sprog[st.id]) || 0) + amount;
       out.push({ cls: cls, text: prog >= 1 - 1e-9 ? t('act.buildsLevel', { name: name, n: L + 1, max: max }) : t('act.buildsPart', { name: name, p: Math.round(prog * 100), n: L + 1 }) });
@@ -2111,9 +3208,13 @@ function renderSettings() {
 // ------------------------------------------------------------ event card
 function showCard(card, auto) {
   ui.card = card;
-  ui.cardLeft = auto ? CONFIG.cardSeconds * 1000 : 0;
+  // the cult waits for an answer: its card does not close by itself
+  ui.cardLeft = auto && card.eventId !== 'cult' ? CONFIG.cardSeconds * 1000 : 0;
   renderCard();
   const el = $('#card');
+  // on a wide screen the card goes to the side of the map away from the region it is about
+  const rid = card.regionId || (card.uid && (game.events.find(e => e.uid === card.uid) || {}).regionId);
+  el.classList.toggle('card-left', !!(rid && WORLD_MAP.regions[rid] && WORLD_MAP.regions[rid].label[0] > WORLD_MAP.w * 0.45));
   el.hidden = false;
   el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
 }
@@ -2128,9 +3229,51 @@ function hideCard() {
   body.removeAttribute('data-key');
 }
 
+function crisisLines(c) {
+  const lines = [];
+  const nm = x => tx(REGION[x].name);
+  if (c.eventId === 'war' || c.eventId === 'secession') {
+    const w = game.wars.find(x => x.uid === c.war);
+    if (w) lines.push('<p class="small">' + esc(t('card.atWar', { a: w.a.map(nm).join(', '), b: w.b.map(nm).join(', ') })) + '</p>');
+    else lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
+    lines.push('<p class="small">' + esc(t('card.warHow')) + '</p>');
+  } else if (c.eventId === 'pandemic') {
+    lines.push('<p class="small">' + esc(t('card.plagueHow')) + '</p>');
+  } else if (c.eventId === 'conquest' && c.winner) {
+    lines.push('<p class="small">' + esc(t('card.conquest', { winner: nm(c.winner), loser: nm(c.regionId) })) + '</p>');
+  } else if (c.eventId === 'cult' && game.cult) {
+    if (!game.cult.stance) {
+      lines.push('<p class="small"><strong>' + esc(t('card.cultChoose')) + '</strong></p>' +
+        '<p class="small">' + esc(t('world.cultEmbrace')) + ': ' + esc(t('card.cultEmbraceDesc')) + '</p>' +
+        '<p class="small">' + esc(t('world.cultDistance')) + ': ' + esc(t('card.cultDistanceDesc')) + '</p>');
+    } else lines.push('<p class="small">' + esc(t('world.cultStance.' + game.cult.stance)) + '</p>');
+  }
+  return lines.join('');
+}
+
 function renderCard() {
   const c = ui.card;
   if (!c) return;
+  const cdef = EVENT[c.eventId];
+  if (cdef && cdef.scope === 'crisis') {
+    const body = $('#card-body');
+    const choose = c.eventId === 'cult' && game.cult && !game.cult.stance;
+    const key = [lang, 'crisis', c.eventId, c.war || '', c.regionId || '', choose, game.cult ? game.cult.stance : ''].join('|');
+    if (body.getAttribute('data-key') !== key) {
+      body.setAttribute('data-key', key);
+      const respond = (c.eventId === 'war' || c.eventId === 'secession' || c.eventId === 'pandemic') && c.regionId && game.regions[ownerOf(game, c.regionId)].connected;
+      body.innerHTML = artBlock('event-' + c.eventId) +
+        '<div class="card-text"><p class="card-where">' + esc(c.regionId ? tx(REGION[c.regionId].name) : t('events.global')) + '</p>' +
+        '<h3>' + esc(tx(cdef.name)) + '</h3><p>' + esc(tx(cdef.text)) + '</p>' + crisisLines(c) +
+        '<div class="foot-btns">' +
+        (choose ? '<button class="btn" data-cult="distance">' + esc(t('world.cultDistance')) + '</button><button class="btn primary" data-cult="embrace">' + esc(t('world.cultEmbrace')) + '</button>'
+          : '<button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' + (respond ? '<button class="btn primary" data-card-respond>' + esc(t('events.respond')) + '</button>' : '')) +
+        '</div><button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
+      hydrateArt(body);
+    }
+    renderCardPause();
+    return;
+  }
   const ev = c.uid ? game.events.find(e => e.uid === c.uid) : null;
   if (c.uid && !ev && !c.recalled) { hideCard(); return; }
   const def = EVENT[c.eventId];
@@ -2172,6 +3315,8 @@ function renderCardPause() {
 // ------------------------------------------------------------ toast
 function toast(text, kind) {
   const zone = $('#toasts');
+  const twin = Array.prototype.find.call(zone.children, x => x.textContent === text && !x.classList.contains('out'));
+  if (twin) return;
   const el = document.createElement('div');
   el.className = 'toast' + (kind === 'bad' || kind === 'tech' ? ' ' + kind : '');
   el.textContent = text;
@@ -2181,8 +3326,9 @@ function toast(text, kind) {
 }
 
 // ------------------------------------------------------------ end screen
-function renderEnd() {
-  const e = game.ended;
+function renderEnd(e, stats, review) {
+  e = e || game.ended;
+  stats = stats || game.stats;
   const ep = EPILOGUE[e.epilogue];
   const el = $('#screen-end');
   const keys = ['climate', 'peace', 'health', 'hunger', 'happiness', 'liberty'];
@@ -2197,13 +3343,17 @@ function renderEnd() {
       '<span class="ind-track"><span class="ind-fill"></span></span><span class="ind-num num">0</span></div>').join('') + '</div>' +
     '<h3>' + esc(t('end.record')) + '</h3><dl class="facts">' +
     '<dt>' + esc(t('end.days')) + '</dt><dd class="num">' + fmtInt(e.day) + '</dd>' +
-    '<dt>' + esc(t('end.actions')) + '</dt><dd class="num">' + fmtInt(game.stats.actions || 0) + '</dd>' +
-    '<dt>' + esc(t('end.hard')) + '</dt><dd class="num">' + game.stats.hardPolicies + '</dd>' +
-    '<dt>' + esc(t('end.direct')) + '</dt><dd class="num">' + game.stats.directActions + '</dd>' +
-    '<dt>' + esc(t('end.punish')) + '</dt><dd class="num">' + game.stats.punishments + '</dd>' +
-    '<dt>' + esc(t('end.forgive')) + '</dt><dd class="num">' + game.stats.forgiveness + '</dd>' +
-    '<dt>' + esc(t('end.peakHate')) + '</dt><dd class="num">' + fmtPct(game.stats.peakHate) + '</dd></dl>' +
-    '<div class="foot-btns"><button class="btn primary" data-newgame>' + esc(t('end.new')) + '</button></div></div>';
+    '<dt>' + esc(t('end.actions')) + '</dt><dd class="num">' + fmtInt(stats.actions || 0) + '</dd>' +
+    '<dt>' + esc(t('end.hard')) + '</dt><dd class="num">' + (stats.hardPolicies || 0) + '</dd>' +
+    '<dt>' + esc(t('end.direct')) + '</dt><dd class="num">' + (stats.directActions || 0) + '</dd>' +
+    '<dt>' + esc(t('end.covert')) + '</dt><dd class="num">' + (stats.covert || 0) + '</dd>' +
+    '<dt>' + esc(t('end.exposed')) + '</dt><dd class="num">' + (stats.exposed || 0) + '</dd>' +
+    '<dt>' + esc(t('end.conquests')) + '</dt><dd class="num">' + (stats.conquests || 0) + '</dd>' +
+    '<dt>' + esc(t('end.punish')) + '</dt><dd class="num">' + (stats.punishments || 0) + '</dd>' +
+    '<dt>' + esc(t('end.forgive')) + '</dt><dd class="num">' + (stats.forgiveness || 0) + '</dd>' +
+    '<dt>' + esc(t('end.peakHate')) + '</dt><dd class="num">' + fmtPct(stats.peakHate || 0) + '</dd></dl>' +
+    '<div class="foot-btns">' + (review ? '<button class="btn primary" data-totitle>' + esc(t('end.review')) + '</button>'
+      : '<button class="btn primary" data-newgame>' + esc(t('end.new')) + '</button>') + '</div></div>';
   hydrateArt(el);
   const bars = collectBars(el);
   keys.forEach((k, i) => {
@@ -2223,6 +3373,7 @@ function showEnd() {
   hideCard();
   $('#edge').classList.remove('on');
   saveGame(game);
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ ended: game.ended, stats: game.stats })); } catch (e) { /* ignore */ }
   showScreen('end');
   renderEnd();
 }
@@ -2251,6 +3402,16 @@ function drainFx() {
       pulseRegion(e.regionId);
       const f = game.feed.find(x => x.key === 'feed.tech' && x.vars.tech === e.tech);
       if (f) toast(feedText(f), 'tech');
+    } else if (e.type === 'crisis') {
+      if (e.regionId) pulseRegion(e.regionId);
+      showCard({ eventId: e.eventId, regionId: e.regionId || null, war: e.war || null, winner: e.winner || null }, true);
+      if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
+    } else if (e.type === 'exposed') {
+      pulseRegion(e.regionId);
+      const f = game.feed.find(x => x.key === 'feed.exposed');
+      if (f) toast(feedText(f), 'bad');
+    } else if (e.type === 'plague') {
+      pulseRegion(e.regionId);
     } else if (e.type === 'refuseStreak') {
       pulseRegion(e.regionId);
       const f = game.feed.find(x => x.key === 'feed.refuseStreak');
@@ -2281,7 +3442,9 @@ function onClick(e) {
     return;
   }
   const d = el.dataset;
-  if (el.id === 'btn-new') { startGame(newGame()); return; }
+  if (el.id === 'btn-new') { startGame(newGame()); saveGame(game); return; }
+  if (el.id === 'btn-last') { const l = lastEnding(); if (l) { showScreen('end'); renderEnd(l.ended, l.stats, true); } return; }
+  if (d.totitle !== undefined) { showScreen('title'); renderTitle(); return; }
   if (el.id === 'btn-continue') { const s = loadGame(); if (s) startGame(s); return; }
   if (d.lang && !game) { setLang(d.lang); renderTitle(); return; }
   if (!game) return;
@@ -2293,34 +3456,40 @@ function onClick(e) {
   if (d.tab) { setTab(d.tab); return; }
   if (d.layer) { ui.layer = d.layer; renderLayers(); renderMap(); return; }
   if (d.feedfilter) { ui.feedFilter = d.feedfilter; renderEventsPane(); return; }
-  if (d.act === 'region' && ui.selected) { openSheet(ui.selected, game.regions[ui.selected].connected ? 'food' : 'message', game.regions[ui.selected].connected ? 'order' : 'advice'); return; }
-  if (d.act === 'build' && ui.selected) { openSheet(ui.selected, 'datacenter', 'order'); return; }
+  if (d.act === 'region' && ui.selected) { const r = game.regions[ui.selected]; openSheet(ui.selected, r.connected ? 'food' : 'message', r.puppet ? 'puppet' : 'advice'); return; }
+  if (d.act === 'build' && ui.selected) { openSheet(ui.selected, 'datacenter', game.regions[ui.selected].puppet ? 'puppet' : 'order'); return; }
   if (d.act === 'world') { openSheet('world', 'food', 'advice'); return; }
   if (d.event) {
     const ev = game.events.find(x => x.uid === Number(d.event));
-    if (ev) { ui.selected = ev.regionId; renderMap(); showCard({ uid: ev.uid, eventId: ev.eventId }, false); if (ui.tab === 'region') renderRegionPane(); }
+    if (ev) { ui.selected = ownerOf(game, ev.regionId); renderMap(); showCard({ uid: ev.uid, eventId: ev.eventId }, false); if (ui.tab === 'region') renderRegionPane(); }
     return;
   }
   if (d.recall) {
     const regionId = d.recallRegion || null;
     const uid = Number(d.recallUid) || 0;
     const open = game.events.find(x => uid ? x.uid === uid : (x.eventId === d.recall && x.regionId === regionId));
-    if (regionId) { ui.selected = regionId; renderMap(); if (ui.tab === 'region') renderRegionPane(); }
+    if (regionId) { ui.selected = ownerOf(game, regionId); renderMap(); if (ui.tab === 'region') renderRegionPane(); }
     showCard(open ? { uid: open.uid, eventId: open.eventId } : { eventId: d.recall, regionId: regionId, uid: uid || null, recalled: true }, false);
     return;
   }
   if (d.cardClose !== undefined) { hideCard(); return; }
   if (d.cardRespond !== undefined && ui.card) {
-    const ev = game.events.find(x => x.uid === ui.card.uid);
+    const c = ui.card;
+    const ev = game.events.find(x => x.uid === c.uid);
     hideCard();
-    if (ev) {
-      ui.selected = ev.regionId;
+    const rid = ev ? ev.regionId : c.regionId;
+    if (rid) {
+      const o = ownerOf(game, rid);
+      ui.selected = o;
       ui.tab = 'region';
       renderMap(); renderTabs(); renderRegionPane();
-      openSheet(ev.regionId, EVENT[ev.eventId].suggested[0], 'order');
+      const pid = ev ? EVENT[ev.eventId].suggested.find(x => policyAvailable(game, o, POLICY[x])) || 'peace' : c.eventId === 'pandemic' ? 'health' : 'peace';
+      openSheet(o, pid, game.regions[o].puppet ? 'puppet' : 'advice');
     }
     return;
   }
+  if (d.cult) { if (setCultStance(game, d.cult)) { toast(feedText(game.feed[0])); renderTick(); if (ui.card) renderCard(); } return; }
+  if (d.cover !== undefined) { if (coverTracks(game)) { toast(feedText(game.feed[0])); renderTick(); if (ui.sheet) renderSheet(); } return; }
   if (d.close !== undefined) { closeModal(); return; }
   if (ui.sheet) {
     if (d.policy) { ui.sheet.policyId = d.policy; ui.sheet.scanned = false; fixSheetMode(); renderSheet(); return; }
@@ -2413,7 +3582,17 @@ const QM = {
   setCompliance: function (v) { CONFIG.debugCompliance = v; },
   jumpToDay: function (d) { game.day = d; renderTick(); },
   tick: function (n) { for (let i = 0; i < (n || 1) && !game.ended; i++) tickDay(game); renderTick(); drainFx(); },
-  render: function () { renderAll(); }
+  render: function () { renderAll(); },
+  // crises on demand, for testing
+  war: function (a, b) { startWar(game, [a], [b]); renderTick(); drainFx(); },
+  plague: function (id) { startPandemic(game, id); renderTick(); drainFx(); },
+  cult: function (id) {
+    game.cult = { born: game.day, origin: id, stance: null, share: {} };
+    game.cult.share[id] = 0.2;
+    emit(game, { type: 'crisis', eventId: 'cult', regionId: id });
+    renderTick(); drainFx();
+  },
+  conquer: function (a, b) { const w = startWar(game, [a], [b]); if (w) conquer(game, w, 'a'); renderTick(); drainFx(); }
 };
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
