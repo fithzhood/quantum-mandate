@@ -198,6 +198,10 @@ body[data-tab="world"] .pane-region { display: none; }
 .feed .k-good .ftext { color: var(--good); }
 .feed .k-warn .ftext { color: var(--warn); }
 .feed .k-event .ftext { color: var(--text); font-weight: 600; }
+.feed li:has(> .frecall) { display: block; padding: 0; }
+.frecall { display: grid; grid-template-columns: 7.5em 1fr; gap: 10px; width: 100%; min-height: 44px; align-items: center; padding: 5px 6px 5px 0; margin: 0; background: none; border: 0; border-radius: 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.frecall:hover, .frecall:focus-visible { background: #1a2833; }
+.frecall .ftext { text-decoration: underline dotted #4c6070; text-underline-offset: 3px; }
 
 /* ------------------------------------------------------------ banner + edge */
 .banner {
@@ -429,7 +433,7 @@ body[data-tab="world"] .pane-region { display: none; }
   .banner { padding: 6px 10px; gap: 8px; }
   .banner .btn { padding: 0 10px; font-size: .85rem; }
   .toasts { bottom: 70px; }
-  .feed li { grid-template-columns: 6.8em 1fr; }
+  .feed li, .frecall { grid-template-columns: 6.8em 1fr; }
 }
 
 /* ------------------------------------------------------------ reduced motion: fades only */

@@ -8,6 +8,7 @@ const CONFIG = {
   totalDays: 25 * 365,
   startYear: 2031,
   msPerDay: 500,               // at 1x: two days per second
+  cardSeconds: 20,             // an event card that opened by itself closes after this much running time (paused time does not count)
   speedMult: { 1: 1, 7: 7 },
   maxTicksPerFrame: 20,
   saveEvery: 30,
@@ -460,7 +461,7 @@ function spawnEvent(state, def, regionId) {
   if (def.arrive) applyDeltas(state, regionId, def.arrive, hitMult(regionId), true);
   const ev = { uid: state.nextUid++, eventId: def.id, regionId: regionId, start: state.day, deadline: state.day + def.deadline };
   state.events.push(ev);
-  log(state, 'feed.event', { region: regionId, event: def.id }, def.good ? 'good' : 'event');
+  log(state, 'feed.event', { region: regionId, event: def.id, uid: ev.uid }, def.good ? 'good' : 'event');
   emit(state, { type: 'event', uid: ev.uid, eventId: def.id, regionId: regionId });
   return ev;
 }
@@ -936,7 +937,7 @@ function loadGame() {
 let game = null;
 const ui = {
   tab: 'region', selected: null, layer: 'happiness',
-  sheet: null, settings: false, card: null, cardTimer: 0,
+  sheet: null, settings: false, card: null, cardLeft: 0,
   dilemmaScanned: false, resumeAfterModal: false,
   tiles: {}, panes: {}, keys: {}, reduced: false
 };
@@ -1371,6 +1372,18 @@ function renderWorldPane() {
   x.peak.textContent = fmtPct(game.stats.peakHate);
 }
 
+// Event arrivals in the log reopen their card; the rest is plain text.
+function feedRow(f) {
+  const inner = '<span class="fdate num">' + esc(fmtDate(f.day)) + '</span><span class="ftext">' + esc(feedText(f)) + '</span>';
+  const v = f.vars;
+  if ((f.key === 'feed.event' || f.key === 'feed.eventGlobal') && v && EVENT[v.event]) {
+    return '<li class="k-' + f.kind + '"><button class="frecall" data-recall="' + v.event + '"' +
+      (v.region ? ' data-recall-region="' + v.region + '"' : '') + (v.uid ? ' data-recall-uid="' + v.uid + '"' : '') +
+      ' aria-label="' + esc(t('aria.recall', { event: tx(EVENT[v.event].name) })) + '">' + inner + '</button></li>';
+  }
+  return '<li class="k-' + f.kind + '">' + inner + '</li>';
+}
+
 function renderEventsPane() {
   const el = $('#pane-events');
   const head = game.feed[0];
@@ -1382,8 +1395,7 @@ function renderEventsPane() {
       (game.events.length ? '<ul class="evlist">' + game.events.slice().sort((a, b) => a.deadline - b.deadline).map(eventRow).join('') + '</ul>'
         : '<p class="empty small">' + esc(t('events.none')) + '</p>') + '</div>' +
       '<div><h3>' + esc(t('events.feed')) + '</h3>' +
-      (game.feed.length > 1 || game.day > 0 ? '<ol class="feed">' + game.feed.map(f =>
-        '<li class="k-' + f.kind + '"><span class="fdate num">' + esc(fmtDate(f.day)) + '</span><span class="ftext">' + esc(feedText(f)) + '</span></li>').join('') + '</ol>'
+      (game.feed.length > 1 || game.day > 0 ? '<ol class="feed">' + game.feed.map(feedRow).join('') + '</ol>'
         : '<p class="empty small">' + esc(t('events.feedEmpty')) + '</p>') + '</div></div>';
     ui.panes.eventsLeft = $$('[data-left]', el);
   }
@@ -1677,38 +1689,41 @@ function renderSettings() {
 // ------------------------------------------------------------ event card
 function showCard(card, auto) {
   ui.card = card;
-  clearTimeout(ui.cardTimer);
+  ui.cardLeft = auto ? CONFIG.cardSeconds * 1000 : 0;
   renderCard();
   const el = $('#card');
   el.hidden = false;
   el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
-  if (auto) ui.cardTimer = setTimeout(() => { if (ui.card === card) hideCard(); }, 9000);
 }
 
 function hideCard() {
-  clearTimeout(ui.cardTimer);
+  ui.cardLeft = 0;
   ui.card = null;
   const el = $('#card');
   el.hidden = true;
-  $('#card-body').innerHTML = '';
+  const body = $('#card-body');
+  body.innerHTML = '';
+  body.removeAttribute('data-key');
 }
 
 function renderCard() {
   const c = ui.card;
   if (!c) return;
   const ev = c.uid ? game.events.find(e => e.uid === c.uid) : null;
-  if (c.uid && !ev) { hideCard(); return; }
+  if (c.uid && !ev && !c.recalled) { hideCard(); return; }
   const def = EVENT[c.eventId];
-  const where = ev ? tx(REGION[ev.regionId].name) : t('events.global');
+  const regionId = ev ? ev.regionId : c.regionId;
+  const where = regionId ? tx(REGION[regionId].name) : t('events.global');
   const body = $('#card-body');
-  const key = [lang, c.uid || c.eventId].join('|');
+  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed'].join('|');
   if (body.getAttribute('data-key') !== key) {
     body.setAttribute('data-key', key);
     const ignore = def.ignore ? deltaList(def.ignore) : [];
     const lines = [];
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
     if (ev) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
-    if (!ev && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
+    if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
+    if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
     body.innerHTML =
       artBlock('event-' + def.id, def.cat, def.color) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
@@ -1839,6 +1854,14 @@ function onClick(e) {
     if (ev) { ui.selected = ev.regionId; renderMap(); showCard({ uid: ev.uid, eventId: ev.eventId }, false); if (ui.tab === 'region') renderRegionPane(); }
     return;
   }
+  if (d.recall) {
+    const regionId = d.recallRegion || null;
+    const uid = Number(d.recallUid) || 0;
+    const open = game.events.find(x => uid ? x.uid === uid : (x.eventId === d.recall && x.regionId === regionId));
+    if (regionId) { ui.selected = regionId; renderMap(); if (ui.tab === 'region') renderRegionPane(); }
+    showCard(open ? { uid: open.uid, eventId: open.eventId } : { eventId: d.recall, regionId: regionId, uid: uid || null, recalled: true }, false);
+    return;
+  }
   if (d.cardClose !== undefined) { hideCard(); return; }
   if (d.cardRespond !== undefined && ui.card) {
     const ev = game.events.find(x => x.uid === ui.card.uid);
@@ -1906,6 +1929,10 @@ function frame(now) {
     if (acc > CONFIG.msPerDay * CONFIG.maxTicksPerFrame) acc = 0;
     if (n) renderTick();
   } else acc = 0;
+  if (game && ui.card && ui.cardLeft > 0 && !game.paused && !game.ended && $('#modal').hidden) {
+    ui.cardLeft -= dt;
+    if (ui.cardLeft <= 0) hideCard();
+  }
   if (game) drainFx();
   requestAnimationFrame(frame);
 }

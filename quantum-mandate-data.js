@@ -84,6 +84,7 @@ const STRINGS = {
     'events.opportunity': 'Occasione',
     'events.ifSeized': 'Se la cogli',
     'events.happened': 'Effetto immediato',
+    'events.closed': 'Questo evento non è più aperto.',
     'events.show': 'Mostra sulla mappa',
 
     'act.target': 'Bersaglio',
@@ -210,6 +211,7 @@ const STRINGS = {
     'aria.map': 'Mappa del mondo a caselle',
     'aria.tile': '{region}, {layer} {n}',
     'aria.tileOff': '{region}, scollegata',
+    'aria.recall': 'Riapri la scheda di {event}',
     'aria.close': 'Chiudi'
   },
 
@@ -292,6 +294,7 @@ const STRINGS = {
     'events.opportunity': 'Opportunity',
     'events.ifSeized': 'If you seize it',
     'events.happened': 'Immediate effect',
+    'events.closed': 'This event is no longer open.',
     'events.show': 'Show on map',
 
     'act.target': 'Target',
@@ -418,6 +421,7 @@ const STRINGS = {
     'aria.map': 'Tile map of the world',
     'aria.tile': '{region}, {layer} {n}',
     'aria.tileOff': '{region}, disconnected',
+    'aria.recall': 'Reopen the {event} card',
     'aria.close': 'Close'
   }
 };

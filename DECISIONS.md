@@ -18,6 +18,7 @@ Scelte che la spec non copre, o che la interpretano. Ogni numero citato vive in 
 - **1× = 2 giorni al secondo** (`msPerDay` 500), 7× = 14 giorni al secondo. Una partita a 7× dura circa 11 minuti.
 - **Il tempo si ferma con un modale aperto** (azione, dilemma, impostazioni), così una decisione non costa giorni.
 - **Opzione "Pausa sui nuovi eventi"**, spenta di serie, nelle impostazioni.
+- **Card degli eventi:** quella che si apre da sola si chiude dopo 20 secondi di tempo che scorre (`cardSeconds`); col gioco in pausa resta aperta. Ogni arrivo di evento nella cronaca è un pulsante che riapre la sua card: con Rispondi se l'evento è ancora aperto, con la nota "non è più aperto" se è chiuso, con l'effetto immediato se è globale. Una card riaperta a mano non si chiude da sola.
 
 ## Fine partita
 - **Epiloghi in più rispetto alla spec:** oltre a Età dell'oro, Pax quantistica, Spenta e Il consigliere inascoltato ci sono Rinnovamento, Mezzo mondo, Pugno vuoto, Deriva e Rumore di fondo, per coprire i casi intermedi (vedi `pickEpilogue`).
