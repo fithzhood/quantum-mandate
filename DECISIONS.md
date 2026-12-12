@@ -54,3 +54,9 @@ Scelte che la spec non copre, o che la interpretano. Ogni numero citato vive in 
 - **Foglio delle azioni.** In alto restano fiducia, paura e odio della regione (decidono se un ordine passa) e i rifiuti degli ultimi 90 giorni. Gli effetti sono righe «ora → dopo» con una barra, verde se migliora e rossa se peggiora. Le politiche che chiuderebbero un evento aperto lì portano l'etichetta «Chiude un evento».
 - **Rifiuti ripetuti.** Ogni regione ricorda i suoi no (`refusals`). Al secondo no in 90 giorni la cronaca scrive una riga apposta, con la forbice di probabilità che un ordine ha adesso lì; esce come avviso rosso che resta 6,5 secondi invece di 3,2, e sulla mappa la sigla prende un «×N» rosso. Il pannello della regione lo ripete con il conto di ordini e consigli. Un'azione su tutto il mondo scrive chi ha detto no.
 - **Cronaca.** Filtro «Tutto / Da guardare» (rifiuti, crisi scadute, strutture negative, regioni che chiedono di tornare, sblocchi); le righe identiche consecutive diventano una sola con «×N»; le righe rosse hanno il fondo scuro e il grassetto.
+
+## Data center come magazzino (12/12, chiesto dall'utente)
+
+- Un data center collegato non rende più veloce il calcolo: alza di 50 il tetto di quanto se ne può accumulare (`computeBase` 200 + `dcCap` 50 per data center). La produzione resta `baseRegen` 4,2 al giorno, ridotta dalla quota di mondo scollegata, più i poli di ricerca. Con i 4 data center di partenza tetto 400 e produzione identica a prima, così le partite simulate finiscono come prima.
+- In alto il calcolo si legge «disponibile/tetto»; quando è pieno, al posto di «+4,2 al giorno» compare «pieno, servono data center».
+- Se una regione con data center si scollega, il calcolo già accumulato oltre il nuovo tetto resta: smette solo di salire.

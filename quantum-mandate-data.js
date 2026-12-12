@@ -19,6 +19,7 @@ const STRINGS = {
 
     'top.compute': 'Calcolo',
     'top.regen': '+{n} al giorno',
+    'top.full': 'pieno, servono data center',
     'top.pause': 'Metti in pausa',
     'top.resume': 'Riprendi',
     'top.speed1': 'Velocità normale',
@@ -67,7 +68,7 @@ const STRINGS = {
     'world.title': 'Tutto il mondo',
     'world.averages': 'Medie pesate sulla popolazione. Per le regioni scollegate vale l’ultimo dato noto.',
     'world.remaining': { one: 'Manca 1 giorno alla fine del mandato', other: 'Mancano {n} giorni alla fine del mandato' },
-    'world.computeLine': '{n} disponibili, +{r} al giorno',
+    'world.computeLine': '{n} disponibili su {c}, +{r} al giorno',
     'world.dcLine': '{n} data center nelle regioni collegate',
     'world.precedent': 'Precedente',
     'world.precedentHelp': 'Quanto il mondo crede di poter rifiutare un ordine senza conseguenze. Sale quando lasci correre, scende quando punisci.',
@@ -154,7 +155,7 @@ const STRINGS = {
     'act.modeNotAllowed': 'Questa politica non si può applicare in questa modalità.',
     'act.hard': 'Dura',
     'act.dcMax': 'Ci sono già tre data center: è il massimo.',
-    'act.dcEffect': 'Un data center in più: +{n} di calcolo al giorno',
+    'act.dcEffect': 'Un data center in più: il calcolo che puoi accumulare sale di {n}',
     'act.dcFear': 'Paura +{a} qui, +{b} nel resto del mondo',
 
     'dil.title': '{region} rifiuta l’ordine',
@@ -268,6 +269,7 @@ const STRINGS = {
 
     'top.compute': 'Compute',
     'top.regen': '+{n} a day',
+    'top.full': 'full, build data centres',
     'top.pause': 'Pause',
     'top.resume': 'Resume',
     'top.speed1': 'Normal speed',
@@ -316,7 +318,7 @@ const STRINGS = {
     'world.title': 'Whole world',
     'world.averages': 'Population-weighted averages. Disconnected regions count with their last known data.',
     'world.remaining': { one: '1 day left in the mandate', other: '{n} days left in the mandate' },
-    'world.computeLine': '{n} available, +{r} a day',
+    'world.computeLine': '{n} available of {c}, +{r} a day',
     'world.dcLine': '{n} data centres in connected regions',
     'world.precedent': 'Precedent',
     'world.precedentHelp': 'How safe the world thinks it is to refuse an order. It rises when you let things go and falls when you punish.',
@@ -403,7 +405,7 @@ const STRINGS = {
     'act.modeNotAllowed': 'This policy cannot be applied in this mode.',
     'act.hard': 'Hard',
     'act.dcMax': 'There are already three data centres: that is the limit.',
-    'act.dcEffect': 'One more data centre: +{n} compute a day',
+    'act.dcEffect': 'One more data centre: you can store {n} more compute',
     'act.dcFear': 'Fear +{a} here, +{b} in the rest of the world',
 
     'dil.title': '{region} refuses the order',

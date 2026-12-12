@@ -106,6 +106,7 @@ body[data-tab="world"] .pane-region { display: none; }
 .compute { display: flex; align-items: baseline; gap: 8px; margin-left: auto; white-space: nowrap; }
 .compute-label { color: var(--muted); font-size: .85rem; }
 .compute-val { font-size: 1.15rem; color: var(--accent); min-width: 3ch; text-align: right; }
+.compute-cap { font-size: .8rem; color: var(--muted); margin-left: 2px; }
 .regen { color: var(--muted); font-size: .8rem; }
 
 #map { flex: 1; min-height: 0; width: 100%; display: block; overflow: hidden; }

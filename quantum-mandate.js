@@ -16,9 +16,10 @@ const CONFIG = {
 
   // compute
   startCompute: 120,
-  baseRegen: 3,
-  computeCap: 400,
-  dcBonus: 0.1,
+  baseRegen: 4.2,     // a day, scaled by the share of the world still connected
+  // Data centres store compute, they do not make it faster: each connected one raises the cap.
+  computeBase: 200,
+  dcCap: 50,
   dcMax: 3,
   globalCostMult: 8,
   modes: {
@@ -272,7 +273,11 @@ function connectedDataCenters(state) {
 
 function regenRate(state) {
   const hubs = REGION_IDS.reduce((s, id) => s + (state.regions[id].connected ? lvl(state.regions[id], 'research') : 0), 0);
-  return CONFIG.baseRegen * (1 - disconnectedShare(state)) * (1 + CONFIG.dcBonus * connectedDataCenters(state)) + CONFIG.researchCompute * hubs;
+  return CONFIG.baseRegen * (1 - disconnectedShare(state)) + CONFIG.researchCompute * hubs;
+}
+
+function computeCap(state) {
+  return CONFIG.computeBase + CONFIG.dcCap * connectedDataCenters(state);
 }
 
 // =================================================================== simulation
@@ -285,7 +290,9 @@ function tickDay(state) {
   updateConnections(state);
   if (state.ended) return state;
   updateEvents(state);
-  state.compute = Math.min(CONFIG.computeCap, state.compute + regenRate(state));
+  // if a region with data centres disconnects, what is already stored stays; it just stops filling
+  const cap = computeCap(state);
+  if (state.compute < cap) state.compute = Math.min(cap, state.compute + regenRate(state));
   const hate = worldAverages(state, true).hate;
   if (hate > state.stats.peakHate) state.stats.peakHate = hate;
   state.day += 1;
@@ -1667,7 +1674,7 @@ function renderWorldPane() {
   setBar(b.disc, 'hate', disconnectedShare(game));
   const x = ui.panes.worldText;
   x.remaining.textContent = t('world.remaining', { n: fmtInt(CONFIG.totalDays - game.day) });
-  x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), r: regenRate(game).toFixed(1) });
+  x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), c: fmtInt(computeCap(game)), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
   x.bad.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], false), 0);
@@ -1741,7 +1748,9 @@ function renderTabs() {
 function renderTop() {
   $('#date').textContent = fmtDate(game.day);
   setNum($('#compute'), game.compute);
-  $('#regen').textContent = t('top.regen', { n: regenRate(game).toFixed(1) });
+  const cap = computeCap(game);
+  $('#compute-cap').textContent = '/' + fmtInt(cap);
+  $('#regen').textContent = game.compute >= cap ? t('top.full') : t('top.regen', { n: regenRate(game).toFixed(1) });
   const running = !game.paused && !game.ended;
   $('#btn-pause').setAttribute('aria-pressed', String(!running));
   $('#btn-pause').setAttribute('aria-label', t(running ? 'top.pause' : 'top.resume'));
@@ -1871,7 +1880,7 @@ function renderSheet() {
   else chance = t('act.range', { a: fmtPct(f.lo), b: fmtPct(f.hi) });
 
   const effects = p.id === 'datacenter'
-    ? [t('act.dcEffect', { n: (CONFIG.baseRegen * (1 - disconnectedShare(game)) * CONFIG.dcBonus).toFixed(1) }),
+    ? [t('act.dcEffect', { n: CONFIG.dcCap }),
        t('act.dcFear', { a: fmtPct(CONFIG.dcFear + (s.mode === 'direct' ? CONFIG.dcFearDirect : 0)), b: fmtPct(CONFIG.dcWorldFear) })]
     : deltaList(f.effects);
   const sides = [];
