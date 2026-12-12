@@ -236,6 +236,9 @@ function newGame(seed) {
 
 function log(state, key, vars, kind) {
   state.feed.unshift({ day: state.day, key: key, vars: vars || null, kind: kind || 'info' });
+  // a counter, not the feed's length: the feed stops growing at 50 lines, and two
+  // identical lines on the same day would otherwise look like no change at all
+  state.feedSeq = (state.feedSeq || 0) + 1;
   if (state.feed.length > 50) state.feed.length = 50;
 }
 
@@ -664,13 +667,14 @@ function applyAction(state, a) {
     } else if (a.mode === 'order') {
       state.dilemmas.push({ regionId: id, policyId: p.id });
     }
-    if (!ok) noteRefusal(state, id, p.id, a.mode);
     results.push({ id: id, ok: ok });
     if (a.target !== 'world') {
       const hasGains = gains && Object.keys(gains).some(k => Math.round(gains[k] * 100) !== 0);
       const key = a.mode === 'direct' ? (hasGains ? 'feed.directNow' : 'feed.direct') : a.mode === 'order' ? (ok ? 'feed.complied' : 'feed.refused') : (ok ? 'feed.adopted' : 'feed.ignored');
       log(state, key, hasGains && a.mode === 'direct' ? { region: id, policy: p.id, gains: gains } : { region: id, policy: p.id }, ok ? (a.mode === 'direct' ? 'warn' : 'good') : 'bad');
     }
+    // after the action's own line, so the streak line sits above it
+    if (!ok) noteRefusal(state, id, p.id, a.mode);
   });
   if (a.mode === 'direct') {
     REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - CONFIG.directTrustWorld); });
@@ -1705,7 +1709,7 @@ function feedRow(f, n) {
 function renderEventsPane() {
   const el = $('#pane-events');
   const head = game.feed[0];
-  const key = [lang, ui.feedFilter, game.events.map(e => e.uid).join(','), game.feed.length, head ? head.day + head.key : ''].join('|');
+  const key = [lang, ui.feedFilter, game.events.map(e => e.uid).join(','), game.feedSeq || 0, game.feed.length, head ? head.day + head.key : ''].join('|');
   if (ui.keys.events !== key) {
     ui.keys.events = key;
     const watchCount = game.feed.filter(f => feedWatch(f) && game.day - f.day <= 60).length;
