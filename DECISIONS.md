@@ -133,3 +133,18 @@ Il terzo agente si è accorto solo dopo che il tetto del calcolo era sceso da 40
 - **La carta della guerra.** Dice dove manca ancora la tregua e dove regge già. «Rispondi» apre la prima regione senza tregua.
 - **Invasione e crisi di confine.** La carta dice in quale percentuale dei casi diventano una guerra se scadono. La scheda Mondo le elenca sotto «Crisi in corso», perché diceva «Nessuna guerra, per ora» mentre un'invasione stava per scadere.
 - **Sul telefono.** La barra in alto scrive «fermo da N giorni» invece della frase intera, che usciva dallo schermo.
+
+## v16: morti previste per fasce d'età (13 dicembre 2026)
+
+Ogni decisione mostra quante persone morirebbero se fallisse, divise in tre fasce: fino a 14 anni, da 15 a 64, 65 e oltre.
+
+- **Modello** (`deathEstimate`). La base è la popolazione della regione per quanto peggiorano la salute (malattia), la fame e, solo negli scontri armati, la pace (violenza). I coefficienti stanno in `CONFIG.deaths`: 0,002, 0,0015 e 0,0025 per unità intera.
+  - Si moltiplica per la fragilità sanitaria del posto, `1,4 − salute` limitata fra 0,5 e 1,3, e per il tratto «fragile».
+  - Le morti si dividono per fascia con la piramide d'età della regione (`AGE`, arrotondata da quelle reali) pesata per causa (`DEATH_PROFILE`): la malattia uccide soprattutto gli anziani, la fame i bambini, la violenza gli adulti.
+- **Dove compare.**
+  - Carta di un evento aperto: «Morti previste se scade», con le tre fasce.
+  - Scheda d'azione: per consiglio e ordine, le morti se il consiglio viene ignorato o l'ordine rifiutato e l'evento scade; per una tregua, le morti del mese successivo se la guerra continua.
+  - Carte della guerra e della pandemia: le morti del mese successivo se nulla cambia.
+- **Esempi a inizio partita.** Epidemia in Asia meridionale circa 430.000, carestia in Africa orientale circa 140.000 (per due terzi bambini), invasione in Brasile circa 120.000, ondata di calore in Giappone e Corea circa 12.000 (per tre quarti anziani). Eventi come la corruzione non mostrano il blocco.
+- **Resoconto finale.** Somma le morti degli eventi lasciati scadere e di ogni giorno di guerra e di pandemia (`stats.deaths`), con le tre fasce.
+- È un dato da leggere: non cambia il bilanciamento.

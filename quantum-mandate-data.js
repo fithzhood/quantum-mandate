@@ -570,6 +570,24 @@ const TRAITS = {
 };
 
 // ---------------------------------------------------------------- regions
+// Share of each region's people aged 0-14 (y), 15-64 (a), 65 and over (o): rounded from the
+// real pyramids of the countries each tile stands for.
+const AGE = {
+  canada: { y: 0.15, a: 0.66, o: 0.19 }, usa: { y: 0.18, a: 0.65, o: 0.17 }, mexico: { y: 0.25, a: 0.67, o: 0.08 },
+  southam: { y: 0.22, a: 0.68, o: 0.10 }, brazil: { y: 0.20, a: 0.70, o: 0.10 }, uk: { y: 0.17, a: 0.64, o: 0.19 },
+  eu: { y: 0.15, a: 0.64, o: 0.21 }, easteu: { y: 0.15, a: 0.66, o: 0.19 }, russia: { y: 0.17, a: 0.67, o: 0.16 },
+  northafrica: { y: 0.30, a: 0.64, o: 0.06 }, mideast: { y: 0.27, a: 0.67, o: 0.06 }, westafrica: { y: 0.42, a: 0.55, o: 0.03 },
+  eastafrica: { y: 0.41, a: 0.56, o: 0.03 }, southafrica: { y: 0.35, a: 0.60, o: 0.05 }, centralasia: { y: 0.30, a: 0.64, o: 0.06 },
+  southasia: { y: 0.26, a: 0.67, o: 0.07 }, china: { y: 0.17, a: 0.69, o: 0.14 }, japankorea: { y: 0.12, a: 0.61, o: 0.27 },
+  seasia: { y: 0.24, a: 0.68, o: 0.08 }, oceania: { y: 0.19, a: 0.64, o: 0.17 }
+};
+// Relative risk of dying by age band, per cause.
+const DEATH_PROFILE = {
+  disease: { y: 0.6, a: 0.5, o: 4 },
+  hunger: { y: 3, a: 0.5, o: 1.5 },
+  violence: { y: 0.6, a: 1.6, o: 0.5 }
+};
+
 // x, y: tile position on the cartogram grid. pop: millions (plausible, not real data).
 // emissions: share of the climate effect of an energy reform (normalised at load).
 const REGIONS = [
@@ -1233,6 +1251,18 @@ Object.assign(STRINGS.it, {
   'end.dcClosed': 'Data center chiusi perché inutili',
   'unit.days': { one: '1 giorno', other: '{n} giorni' },
   'pct.between': 'tra il {a}% e il {b}%',
+  'deaths.about': 'circa {n}',
+  'deaths.y': 'fino a 14 anni',
+  'deaths.a': 'da 15 a 64 anni',
+  'deaths.o': '65 anni e oltre',
+  'deaths.ifExpires': 'Morti previste se scade',
+  'deaths.ifFails.advice': 'Morti previste se il consiglio viene ignorato e l’evento scade',
+  'deaths.ifFails.order': 'Morti previste se l’ordine viene rifiutato e l’evento scade',
+  'deaths.ifFailsWar.advice': 'Morti previste nel prossimo mese se il consiglio viene ignorato',
+  'deaths.ifFailsWar.order': 'Morti previste nel prossimo mese se l’ordine viene rifiutato',
+  'deaths.warGoesOn': 'Morti previste nel prossimo mese se la guerra continua',
+  'deaths.perMonth': 'Morti previste nel prossimo mese se continua così',
+  'end.deaths': 'Morti per crisi non fermate',
   'pct.about': 'circa il {a}%',
   'act.sideWorld2': 'In tutto il mondo: {list}. La fiducia mondiale passa da {a} a {b} (per l’Età dell’oro serve almeno {g})',
   'act.worldRefusals': 'Delle {m} regioni, circa {n} lo ignoreranno. Ognuna conta come un consiglio ignorato: per {d} giorni lì il prossimo consiglio passa il {p}% più di rado',
@@ -1379,6 +1409,18 @@ Object.assign(STRINGS.en, {
   'end.dcClosed': 'Data centres closed for sitting idle',
   'unit.days': { one: '1 day', other: '{n} days' },
   'pct.between': '{a}% to {b}%',
+  'deaths.about': 'about {n}',
+  'deaths.y': 'aged 0 to 14',
+  'deaths.a': 'aged 15 to 64',
+  'deaths.o': 'aged 65 and over',
+  'deaths.ifExpires': 'Expected deaths if it expires',
+  'deaths.ifFails.advice': 'Expected deaths if the advice is ignored and the event expires',
+  'deaths.ifFails.order': 'Expected deaths if the order is refused and the event expires',
+  'deaths.ifFailsWar.advice': 'Expected deaths next month if the advice is ignored',
+  'deaths.ifFailsWar.order': 'Expected deaths next month if the order is refused',
+  'deaths.warGoesOn': 'Expected deaths next month if the war goes on',
+  'deaths.perMonth': 'Expected deaths next month if nothing changes',
+  'end.deaths': 'Deaths from crises not stopped',
   'pct.about': 'about {a}%',
   'act.sideWorld2': 'Everywhere: {list}. World trust goes from {a} to {b} (the Golden Age needs at least {g})',
   'act.worldRefusals': 'Of the {m} regions, about {n} will ignore it. Each counts as ignored advice: for {d} days the next advice there gets through {p}% less often',

@@ -143,7 +143,10 @@ const CONFIG = {
   techChance: 0.00002,
   techHub: 1,                  // a research hub multiplies its region's science by 1 + techHub
   fusionRenewables: 6,         // renewable levels in the world before fusion can happen
-  fusionDecline: 0.25,         // once fusion has arrived, the climate declines at this share of the usual rate
+  fusionDecline: 0.25,
+  // deaths: share of a region's people killed by one whole unit of lost health, added hunger,
+  // or lost peace in armed conflict; then scaled by how frail the region's health already is
+  deaths: { health: 0.002, hunger: 0.0015, violence: 0.0025, frailBase: 1.4, frailMin: 0.5, frailMax: 1.3 },         // once fusion has arrived, the climate declines at this share of the usual rate
   trustTrendDays: 90,          // the top bar compares world trust with this many days ago
 
   // ---- v11: a world that does not stand still
@@ -283,7 +286,7 @@ function newGame(seed) {
     dilemmas: [],
     shutdownCountdown: null,
     idle: 0, fullDays: 0,
-    stats: { dcClosed: 0, actions: 0, hardPolicies: 0, punishments: 0, forgiveness: 0, directActions: 0, peakHate: 0, covert: 0, exposed: 0, puppetsFallen: 0, conquests: 0, wars: 0, pandemics: 0 },
+    stats: { deaths: { y: 0, a: 0, o: 0 }, dcClosed: 0, actions: 0, hardPolicies: 0, punishments: 0, forgiveness: 0, directActions: 0, peakHate: 0, covert: 0, exposed: 0, puppetsFallen: 0, conquests: 0, wars: 0, pandemics: 0 },
     feed: [],
     nextUid: 1,
     pauseOnEvent: false,
@@ -376,6 +379,59 @@ function closeDataCenter(state) {
 }
 
 function canReopen(state, o) { return realmOf(state, o).some(x => (state.regions[x].dcClosed || 0) > 0); }
+
+// =================================================================== deaths
+// The deaths a crisis would cause, split into three age bands: the region's own age pyramid,
+// weighted by who each cause kills (disease the old, hunger the children, violence the adults).
+function violentEvent(def) { return def.cat === 'conflict' || def.id === 'breadRiot'; }
+function deathEstimate(state, id, deltas, violent, mult) {
+  const C = CONFIG.deaths;
+  const r = state.regions[id];
+  const out = { y: 0, a: 0, o: 0, n: 0 };
+  if (!r || !deltas) return out;
+  const frail = clamp(C.frailBase - r.health, C.frailMin, C.frailMax);
+  const pop = REGION[id].pop * 1e6 * frail * (mult || 1);
+  const causes = {
+    disease: Math.max(0, -(deltas.health || 0)) * C.health,
+    hunger: Math.max(0, deltas.hunger || 0) * C.hunger,
+    violence: violent ? Math.max(0, -(deltas.peace || 0)) * C.violence : 0
+  };
+  const age = AGE[id];
+  for (const c in causes) {
+    if (!causes[c]) continue;
+    const w = DEATH_PROFILE[c];
+    const tot = age.y * w.y + age.a * w.a + age.o * w.o;
+    const n = causes[c] * pop;
+    out.y += n * age.y * w.y / tot; out.a += n * age.a * w.a / tot; out.o += n * age.o * w.o / tot;
+  }
+  out.n = out.y + out.a + out.o;
+  return out;
+}
+function addDeaths(a, b) { a.y += b.y; a.a += b.a; a.o += b.o; a.n = (a.n || 0) + (b.n != null ? b.n : b.y + b.a + b.o); return a; }
+function eventDeaths(state, ev) {
+  const def = EVENT[ev.eventId];
+  return deathEstimate(state, ev.regionId, def.ignore, violentEvent(def), hitMult(ev.regionId));
+}
+function scaleDeltas(d, k) { const o = {}; for (const x in d) o[x] = d[x] * k; return o; }
+// a war's toll over the next `days`, at today's intensity
+function warDeaths(state, w, days) {
+  const out = { y: 0, a: 0, o: 0, n: 0 };
+  w.a.concat(w.b).forEach(o => realmOf(state, o).forEach(id =>
+    addDeaths(out, deathEstimate(state, id, scaleDeltas(CONFIG.warHit, (0.5 + w.level) * days), true, hitMult(id)))));
+  return out;
+}
+function plagueDeaths(state, days) {
+  const out = { y: 0, a: 0, o: 0, n: 0 };
+  const P = state.pandemic;
+  if (!P) return out;
+  Object.keys(P.lv).forEach(id => addDeaths(out, deathEstimate(state, id, scaleDeltas(CONFIG.pandHit, P.lv[id] * days), false, hitMult(id))));
+  return out;
+}
+function tallyDeaths(state, d) {
+  if (!state.stats.deaths) state.stats.deaths = { y: 0, a: 0, o: 0 };
+  const s = state.stats.deaths;
+  s.y += d.y; s.a += d.a; s.o += d.o;
+}
 
 function regenRate(state) {
   const hubs = REGION_IDS.reduce((s, id) => s + (state.regions[id].connected ? lvl(state.regions[id], 'research') : 0), 0);
@@ -623,7 +679,7 @@ function updateEvents(state) {
   state.events.forEach(ev => {
     if (state.day >= ev.deadline) {
       const def = EVENT[ev.eventId];
-      if (def.ignore) applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true);
+      if (def.ignore) { tallyDeaths(state, eventDeaths(state, ev)); applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true); }
       log(state, def.good ? 'feed.missed' : 'feed.expired', { region: ev.regionId, event: ev.eventId }, def.good ? 'info' : 'bad');
       STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) addStructure(state, ev.regionId, st.id, 1, null); });
       if (def.faithHit && ev.faith && state.faith[ev.faith] != null) bumpFaith(state, ev.faith, -def.faithHit);
@@ -1146,6 +1202,7 @@ function updateWars(state) {
     const sa = w.a.reduce((s, o) => s + realmStrength(state, o), 0);
     const sb = w.b.reduce((s, o) => s + realmStrength(state, o), 0);
     w.front = clamp(w.front + (1 - calm) * w.level * (C.warPush * (sa - sb) / (sa + sb || 1) + C.warNoise * (rand(state) - 0.5)), -1, 1);
+    tallyDeaths(state, warDeaths(state, w, 1));
     all.forEach(o => realmOf(state, o).forEach(id => {
       const r = state.regions[id];
       const m = (0.5 + w.level) * hitMult(id);
@@ -1263,6 +1320,7 @@ function updatePandemic(state) {
   const C = CONFIG;
   const P = state.pandemic;
   if (!P) { if (rand(state) < C.pandChance) startPandemic(state, null); return; }
+  tallyDeaths(state, plagueDeaths(state, 1));
   Object.keys(P.lv).forEach(id => {
     const r = state.regions[id];
     let L = P.lv[id];
@@ -1519,11 +1577,19 @@ function forecastAction(state, a, scanned) {
     f.effects = policyDeltas(a.target, p, a.mode);
   }
   if (a.mode === 'direct') f.side = directSide(a.target === 'world' ? null : a.target);
+  f.failDeaths = { y: 0, a: 0, o: 0, n: 0 };
   tg.ids.forEach(o => realmOf(state, o).forEach(id => {
     state.events.forEach(ev => {
-      if (ev.regionId === id && EVENT[ev.eventId].suggested.indexOf(p.id) >= 0 && f.resolves.indexOf(ev.eventId) < 0) f.resolves.push(ev.eventId);
+      if (ev.regionId !== id || EVENT[ev.eventId].suggested.indexOf(p.id) < 0) return;
+      if (f.resolves.indexOf(ev.eventId) < 0) f.resolves.push(ev.eventId);
+      if (!EVENT[ev.eventId].good) addDeaths(f.failDeaths, eventDeaths(state, ev));
     });
   }));
+  // a truce: if it fails, the war goes on
+  if (p.id === 'peace' || p.id === 'sanctions' || p.id === 'blackout') {
+    const seen = [];
+    tg.ids.forEach(o => { const w = warOf(state, o); if (w && seen.indexOf(w) < 0) { seen.push(w); addDeaths(f.failDeaths, warDeaths(state, w, 30)); f.failWar = true; } });
+  }
   if (a.target !== 'world') f.realm = realmOf(state, a.target).filter(x => x !== a.target);
   return f;
 }
@@ -2622,6 +2688,18 @@ function renderRegionPane() {
   updateLeft(ui.panes.regionLeft);
 }
 
+function fmtDeaths(n) {
+  if (n < 1) return '0';
+  const k = Math.pow(10, Math.max(0, Math.floor(Math.log10(n)) - 1));
+  return fmtInt(Math.round(n / k) * k);
+}
+// a heading line with the total, then the three age bands
+function deathsBlock(d, key, vars) {
+  if (!d || d.n < 1) return '';
+  return '<div class="deaths"><p class="small"><strong>' + esc(t(key, vars)) + ':</strong> <span class="num">' + esc(t('deaths.about', { n: fmtDeaths(d.n) })) + '</span></p>' +
+    '<dl class="deaths-ages">' + ['y', 'a', 'o'].map(b => '<dt>' + esc(t('deaths.' + b)) + '</dt><dd class="num">' + fmtDeaths(d[b]) + '</dd>').join('') + '</dl></div>';
+}
+
 function pctRange(a, b) {
   const x = fmtPct(a), y = fmtPct(b);
   return x === y ? t('pct.about', { a: x }) : t('pct.between', { a: x, b: y });
@@ -3160,6 +3238,7 @@ function renderSheet() {
     (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(C.directImmediate) })) + '</p>' : '') +
     (s.mode === 'order' && !p.special ? '<p class="small">' + esc(t('act.orderNow', { n: fmtPct(C.orderImmediate), p: fmtPct(C.orderPrecedent) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
+    deathsBlock(f.failDeaths, certainMode(s.mode) ? (f.failWar ? 'deaths.warGoesOn' : 'deaths.ifExpires') : (f.failWar ? 'deaths.ifFailsWar.' : 'deaths.ifFails.') + s.mode) +
     (!certainMode(s.mode) ? '<button class="btn small-btn" data-scan' + (s.scanned || game.compute < scanCost ? ' disabled' : '') + '>' +
       esc(s.scanned ? t('act.scanDone') : t('act.scan', { c: scanCost })) + '</button><p class="note small">' + esc(t('act.scanHelp')) + '</p>' : '') +
     '</section></div></div></div>' +
@@ -3365,6 +3444,7 @@ function hideCard() {
 
 function crisisLines(c) {
   const lines = [];
+  if (c.eventId === 'pandemic' && game.pandemic) lines.push(deathsBlock(plagueDeaths(game, 30), 'deaths.perMonth'));
   if (c.eventId === 'dcClosed' && c.capFrom != null) lines.push('<p class="small warn">' + esc(t('card.dcCap', { a: c.capFrom, b: c.capTo, c: actionCost(game, { target: ownerOf(game, c.regionId), policyId: 'datacenter', mode: 'order' }) })) + '</p>');
   const nm = x => tx(REGION[x].name);
   if (c.eventId === 'war' || c.eventId === 'secession') {
@@ -3374,6 +3454,7 @@ function crisisLines(c) {
       const all = w.a.concat(w.b), need = all.filter(o => (w.calm[o] || 0) <= game.day), done = all.filter(o => (w.calm[o] || 0) > game.day);
       if (need.length) lines.push('<p class="small warn">' + esc(t('card.truceNeed', { list: joinList(need.map(nm)) })) + '</p>');
       if (done.length) lines.push('<p class="small">' + esc(t('card.truceDone', { list: joinList(done.map(nm)) })) + '</p>');
+      lines.push(deathsBlock(warDeaths(game, w, 30), 'deaths.perMonth'));
     }
     else lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     lines.push('<p class="small">' + esc(t('card.warHow')) + '</p>');
@@ -3427,6 +3508,7 @@ function renderCard() {
     const lines = [];
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
     if (ev) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
+    if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), 'deaths.ifExpires'));
     if (ev && (def.id === 'invasion' || def.id === 'border')) lines.push('<p class="small warn">' + esc(t('events.mayWar', { n: fmtPct(def.id === 'invasion' ? CONFIG.warFromInvasion : CONFIG.warFromBorder) })) + '</p>');
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
@@ -3494,6 +3576,8 @@ function renderEnd(e, stats, review) {
     '<dt>' + esc(t('end.exposed')) + '</dt><dd class="num">' + (stats.exposed || 0) + '</dd>' +
     '<dt>' + esc(t('end.conquests')) + '</dt><dd class="num">' + (stats.conquests || 0) + '</dd>' +
     '<dt>' + esc(t('end.dcClosed')) + '</dt><dd class="num">' + (stats.dcClosed || 0) + '</dd>' +
+    (stats.deaths ? '<dt>' + esc(t('end.deaths')) + '</dt><dd class="num">' + fmtDeaths(stats.deaths.y + stats.deaths.a + stats.deaths.o) + '</dd>' +
+      ['y', 'a', 'o'].map(b => '<dt class="sub">' + esc(t('deaths.' + b)) + '</dt><dd class="num">' + fmtDeaths(stats.deaths[b]) + '</dd>').join('') : '') +
     '<dt>' + esc(t('end.punish')) + '</dt><dd class="num">' + (stats.punishments || 0) + '</dd>' +
     '<dt>' + esc(t('end.forgive')) + '</dt><dd class="num">' + (stats.forgiveness || 0) + '</dd>' +
     '<dt>' + esc(t('end.peakHate')) + '</dt><dd class="num">' + fmtPct(stats.peakHate || 0) + '</dd></dl>' +
