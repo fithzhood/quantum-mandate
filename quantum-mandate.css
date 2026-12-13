@@ -88,7 +88,13 @@ button { font: inherit; color: inherit; }
   grid-template-rows: auto auto auto minmax(0, 1fr) 240px;
   grid-template-areas: "top top" "banner banner" "map tabs" "map side" "feed side";
 }
-.topbar { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 6px 12px; background: var(--bg2); }
+.topbar { grid-area: top; display: flex; align-items: center; gap: 14px; padding: 6px 12px; background: var(--bg2); position: relative; }
+/* how much of the mandate has gone: a thin line along the bottom of the bar */
+.mandate { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #1d2a33; pointer-events: none; }
+.mandate-fill { display: block; height: 100%; background: var(--accent); opacity: .7; transform-origin: left center; transform: scaleX(0); }
+.year { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.year.warn { color: var(--warn); }
+#regen.bad { color: #f2a59e; }
 .banner { grid-area: banner; }
 .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 6px; }
 .tabs { grid-area: tabs; display: flex; background: var(--panel); padding: 6px 8px 0; gap: 4px; }
@@ -407,6 +413,7 @@ body[data-tab="world"] .pane-region { display: none; }
   .topbar { gap: 6px; padding: 4px 6px; }
   .clock { min-width: 0; flex-direction: column; gap: 0; align-items: flex-start; }
   .date { font-size: .9rem; }
+  .year { font-size: .68rem; }
   .paused-badge { font-size: .7rem; }
   .compute { flex-direction: column; align-items: flex-end; gap: 0; }
   .compute-label { display: none; }
