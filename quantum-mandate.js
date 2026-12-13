@@ -109,6 +109,9 @@ const CONFIG = {
   idleClose: 150, idleFade: 1 / 365,
   idleWarnAt: 0.7,             // at this share of idleClose a warning goes out, once
   dcReopen: 0.5,               // reopening a closed data centre: half the cost, no fear
+  // before closing one, the government gives notice (event dcThreat): put the servers to work for it,
+  // or answer with a suggested policy, and the idle count starts over
+  dcServeCost: 100, dcServe: { health: 0.03, happiness: 0.02 }, dcServeIdle: 0.3,
 
   // forecast
   forecastBlur: 0.12,
@@ -377,16 +380,36 @@ function updateIdle(state, cap) {
     log(state, 'feed.idleWarn', {}, 'bad');
     emit(state, { type: 'idleWarn' });
   }
-  if (state.idle >= C.idleClose && connectedDataCenters(state) > 1) closeDataCenter(state);
+  if (state.idle >= C.idleClose && connectedDataCenters(state) > 1 && !state.events.some(ev => ev.eventId === 'dcThreat')) {
+    const best = busiestDataCenter(state);
+    if (best) spawnEvent(state, EVENT.dcThreat, best);
+  }
 }
 
-// A government switches off the busiest idle site: the cap drops, and what it held is lost.
-function closeDataCenter(state) {
+function busiestDataCenter(state) {
   let best = null;
   REGION_IDS.forEach(id => {
     const r = state.regions[id];
     if (r.connected && r.dataCenters > 0 && (!best || r.dataCenters > state.regions[best].dataCenters)) best = id;
   });
+  return best;
+}
+
+// Answering the notice: the servers work for the region for a while, the threat is withdrawn.
+function serveRegion(state, uid) {
+  const ev = state.events.find(x => x.uid === uid && x.eventId === 'dcThreat');
+  if (!ev || !state.regions[ev.regionId].connected || !spendCompute(state, CONFIG.dcServeCost)) return false;
+  applyDeltas(state, ev.regionId, CONFIG.dcServe, 1, true);
+  state.idle = CONFIG.idleClose * CONFIG.dcServeIdle;
+  state.events = state.events.filter(x => x.uid !== uid);
+  log(state, 'feed.dcServed', { region: ev.regionId, c: CONFIG.dcServeCost }, 'good');
+  emit(state, { type: 'resolved', uid: uid, regionId: ev.regionId });
+  return true;
+}
+
+// A government switches off the busiest idle site: the cap drops, and what it held is lost.
+function closeDataCenter(state, where) {
+  const best = where && state.regions[where].dataCenters > 0 ? where : busiestDataCenter(state);
   if (!best) return;
   const r = state.regions[best];
   r.dataCenters -= 1;
@@ -713,6 +736,10 @@ function updateEvents(state) {
     if (state.day >= ev.deadline && (ev.eventId === 'election' || ev.eventId === 'succession')) {
       ev.done = true;
       keep.push(ev);
+    } else if (state.day >= ev.deadline && ev.eventId === 'dcThreat') {
+      emit(state, { type: 'expired', uid: ev.uid, regionId: ev.regionId });
+      if (connectedDataCenters(state) > 1) closeDataCenter(state, ev.regionId);
+      else state.idle = 0;
     } else if (state.day >= ev.deadline) {
       const def = EVENT[ev.eventId];
       const dead = def.ignore && !def.good ? eventDeaths(state, ev) : null;
@@ -835,6 +862,7 @@ function resolveEventsFor(state, regionId, policyId, quiet) {
     if (ev.regionId !== regionId) return true;
     const def = EVENT[ev.eventId];
     if (def.suggested.indexOf(policyId) < 0) return true;
+    if (def.id === 'dcThreat') state.idle = CONFIG.idleClose * CONFIG.dcServeIdle;
     if (def.reward) applyDeltas(state, regionId, def.reward, 1, true);
     if (def.faithGain && ev.faith && state.faith[ev.faith] != null && !POLICY[policyId].hard) bumpFaith(state, ev.faith, def.faithGain);
     if (quiet) {
@@ -4056,7 +4084,10 @@ function renderCard() {
     }
     if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
-    if (ev && !contest) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
+    if (ev && def.id === 'dcThreat') {
+      lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.dcThreatIf', { region: tx(REGION[ev.regionId].name), n: dcCapEach(game), a: computeCap(game), b: computeCap(game) - dcCapEach(game) })) + '</p>');
+      lines.push('<p class="small">' + esc(t('card.dcThreatHow', { c: CONFIG.dcServeCost, h: deltaList(CONFIG.dcServe).join(', ') })) + '</p>');
+    } else if (ev && !contest) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
     if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), 'deaths.ifExpires'));
     if (ev && (def.id === 'invasion' || def.id === 'border')) lines.push('<p class="small warn">' + esc(t('events.mayWar', { n: fmtPct(def.id === 'invasion' ? CONFIG.warFromInvasion : CONFIG.warFromBorder) })) + '</p>');
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
@@ -4070,6 +4101,7 @@ function renderCard() {
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
       (ev && !contest ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') +
+      (ev && def.id === 'dcThreat' ? '<button class="btn primary" data-serve' + (game.compute < CONFIG.dcServeCost || !game.regions[ev.regionId].connected ? ' disabled' : '') + '>' + esc(t('card.dcServe', { c: CONFIG.dcServeCost })) + '</button>' : '') +
       (contest && ev.backed == null && !ev.handsOff ? '<button class="btn primary" data-handsoff>' + esc(t('card.handsOff')) + '</button>' : '') + '</div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
     hydrateArt(body);
@@ -4170,7 +4202,7 @@ function drainFx() {
         dropPin(e.uid, e.regionId);
         showCard({ uid: e.uid, eventId: e.eventId }, true);
       }
-      if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
+      if ((ui.pauseOnEvent || e.eventId === 'dcThreat') && !game.paused) { game.paused = true; saveGame(game); }
     } else if (e.type === 'structure' || e.type === 'unlock') {
       if (e.regionId) {
         pulseRegion(e.regionId);
@@ -4266,6 +4298,10 @@ function onClick(e) {
     return;
   }
   if (d.cardClose !== undefined) { hideCard(); return; }
+  if (d.serve !== undefined && ui.card && !el.disabled) {
+    if (serveRegion(game, ui.card.uid)) { toast(feedText(game.feed[0])); hideCard(); renderTick(); renderTop(); }
+    return;
+  }
   if (d.handsoff !== undefined && ui.card) {
     if (handsOff(game, ui.card.uid)) { toast(feedText(game.feed[0])); renderTick(); hideCard(); }
     return;

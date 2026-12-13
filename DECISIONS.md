@@ -227,3 +227,13 @@ Il quarto agente ha visto le elezioni ripartire il giorno dopo una rielezione. D
 ## v22: «Non intervenire» sulle elezioni (13 dicembre 2026)
 
 Richiesta di Luca. Le carte di elezione e successione hanno un pulsante «Non intervenire». È una promessa: da quel momento «Favorisci un candidato» non è più disponibile per quel voto, i pulsanti Favorisci spariscono dalla carta e la cronaca lo registra. L'evento resta nella lista con la nota «non intervieni», ma non conta più nel numero sulla scheda Eventi, perché non aspetta una tua risposta. Non ha altri effetti sui numeri.
+
+## v23: la chiusura di un data center diventa un evento (13 dicembre 2026)
+
+Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di intervenire. Quando il calcolo è rimasto troppo a lungo al tetto, il governo che ospita più data center apre l'evento «Data center sotto accusa» (`dcThreat`) e ti dà 30 giorni. Il gioco si mette sempre in pausa, come per la chiusura.
+
+- **Come si risponde.**
+  - «Metti i server al lavoro»: 100 di calcolo, salute +3 e felicità +2 nella regione.
+  - Oppure Investimenti sociali o Trasparenza finanziaria in quella regione, come per gli altri eventi.
+  - In tutti e due i casi il conto dei giorni a vuoto riparte dal 30%.
+- **Se scade.** Chiude un data center in quella regione e arriva la carta «Data center chiuso», con la riapertura a metà prezzo come prima.
