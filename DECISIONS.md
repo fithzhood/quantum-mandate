@@ -148,3 +148,7 @@ Ogni decisione mostra quante persone morirebbero se fallisse, divise in tre fasc
 - **Esempi a inizio partita.** Epidemia in Asia meridionale circa 430.000, carestia in Africa orientale circa 140.000 (per due terzi bambini), invasione in Brasile circa 120.000, ondata di calore in Giappone e Corea circa 12.000 (per tre quarti anziani). Eventi come la corruzione non mostrano il blocco.
 - **Resoconto finale.** Somma le morti degli eventi lasciati scadere e di ogni giorno di guerra e di pandemia (`stats.deaths`), con le tre fasce.
 - È un dato da leggere: non cambia il bilanciamento.
+
+## v17: versione visibile in partita (13 dicembre 2026)
+
+La build (`v17`) compare in piccolo accanto all'anno, nella barra in alto, così si capisce se un aggiornamento è arrivato senza tornare al titolo.

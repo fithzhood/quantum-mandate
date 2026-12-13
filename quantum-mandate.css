@@ -112,7 +112,10 @@ button { font: inherit; color: inherit; }
 .facts dt.sub { padding-left: 1em; color: var(--muted); font-size: .9em; }
 .end-cond { color: var(--muted); font-size: .9rem; line-height: 1.5; margin: 10px 0 4px; }
 .banner { grid-area: banner; }
-.map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 6px; }
+.map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 6px; position: relative; }
+/* the build, so a player can tell whether an update has arrived */
+.yearline { white-space: nowrap; }
+.game-version { font-size: .7rem; color: var(--muted); opacity: .75; }
 .tabs { grid-area: tabs; display: flex; background: var(--panel); padding: 6px 8px 0; gap: 4px; }
 .pane { overflow: auto; padding: 14px 16px 18px; min-height: 0; }
 .pane-region, .pane-world { grid-area: side; background: var(--panel); }
@@ -430,6 +433,7 @@ body[data-tab="world"] .pane-region { display: none; }
   .clock { min-width: 0; flex-direction: column; gap: 0; align-items: flex-start; }
   .date { font-size: .84rem; }
   .year { font-size: .68rem; }
+  .game-version { font-size: .62rem; }
   .trust { display: none; }
   .trust-mini { display: block; font-size: .7rem; color: var(--warn); }
   .trust-mini.ok { color: var(--good); }

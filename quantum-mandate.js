@@ -2385,6 +2385,7 @@ function renderTitle() {
     if (last) lb.textContent = t('title.last', { name: tx(EPILOGUE[last.ended.epilogue].name) });
   }
   $('#version').textContent = 'v' + VERSION;
+  $('#game-version').textContent = 'v' + VERSION;
   const art = $('#title-art');
   if (!art.firstChild) {
     art.innerHTML = artBlock('title');
