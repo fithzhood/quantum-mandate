@@ -331,3 +331,7 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 - Durate triplicate (CONFIG.actionDays): consiglio 3 giorni, ordine 6, azione diretta 9, nascosta 6, fantoccio 3, data center 15; sul mondo intero il doppio. Iniziative verso le fedi: incontro 9, opere 15, patto 9, screditare 6, limitare il culto 6.
 - Avevo provato le settimane (consiglio 1, ordine 2, diretta 3): Luca le ha giudicate troppo, prima della pubblicazione.
 - L'azione si applica subito e poi passa il tempo: una crisi con pochi giorni rimasti si chiude comunque, ma tentare un consiglio, poi un ordine, poi un'azione diretta ora brucia 18 giorni.
+
+## v37: gli entusiasti dell'IA offrono il governo prima
+
+- Un leader "Entusiasta dell'IA" propone di cederti il governo già quando la fiducia nella sua regione arriva a 40, non più a 60 (CONFIG.leaders.cedeTrust). Con la fiducia mondiale che nelle partite vere resta fra 25 e 40, a 60 l'offerta non arrivava quasi mai.

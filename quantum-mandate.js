@@ -233,7 +233,7 @@ const CONFIG = {
     // what a vote leaves behind: happiness at home, and in the neighbours
     voteFav: 0.03, voteUpset: 0.03, voteNearDanger: 0.02, voteNearCalm: 0.01,
     aiRevolt: 0.004, aiRevoltHate: 0.45,    // a region you govern rises when hate passes this or happiness falls under revoltHappy
-    cedeTrust: 0.6,
+    cedeTrust: 0.4,               // v37: from 0.6
     repressDeaths: 4, repressHit: { peace: -0.06, happiness: -0.03, fear: 0.05 }, repressFaith: 0.04,
     purgeDeaths: 2, purgeHit: { fear: 0.08, happiness: -0.04, trust: -0.06 },
     accidentWorld: 0.08, accidentHate: 0.15,
