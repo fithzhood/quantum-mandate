@@ -310,3 +310,14 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 - Il fallimento costa sempre il 90% del calcolo che resta dopo aver pagato l'azione (CONFIG.directFailLoss), su richiesta di Luca: all'inizio avevo scritto conseguenze diverse per tipo di azione, poi sostituite da questa regola unica.
 - Un'azione diretta sul mondo intero conta come una sola: la probabilità si sposta di un punto in base a quante regioni riescono (maggioranza), e la perdita del 90% scatta una volta se almeno una regione fallisce.
 - Il foglio d'azione mostra la probabilità, quanto calcolo si perderebbe e la regola; il pannello Mondo ha la barra "Azioni dirette: probabilità".
+
+## v34: cambi di regime lenti, fedi più care
+
+- Prima la forma di governo cambiava solo con un disastro (colpo di stato sotto pace 45, rivolta sotto felicità 40): in un mondo curato non succedeva mai (il bot, in 5 anni e mezzo, zero). Ora ci sono cinque cambi lenti (CONFIG.leaders.slow), con probabilità annua per quanto la regione è oltre la soglia:
+  - Svolta autoritaria, 50%/anno al massimo: un populista o sovranista eletto da almeno 2 anni governa per decreto, cresce con odio e inflazione. Resta la stessa persona, diventa dittatura.
+  - Riforma costituzionale, 25%: una monarchia calma e felice (felicità sopra 45, pace sopra 50) passa alla democrazia.
+  - Apertura del partito unico, 20%: con felicità sopra 45, dimezzata se la paura supera 30.
+  - Transizione concordata, 30%: un dittatore oltre i 68 anni torna alle urne, più facile se la gente sta bene.
+  - Clero al potere, 20%: dove una fede è almeno il 60% e le sue guide ti sono ostili (sotto 40), arriva la teocrazia.
+  - Misura in un mondo tenuto curato per 10 anni: in media circa 3 cambi lenti per partita, più quelli violenti.
+- Le fedi erano uno sfogo facile per il calcolo fermo. Ora: ogni iniziativa sulla stessa fede nell'ultimo anno fa costare la prossima il 60% in più e la rende 1/(1+n) volte; ogni guadagno per una fede toglie la metà a ciascuna delle altre (gelosia). Tre opere di fila sul Cristianesimo: +3, +1,5, +1, e ogni volta le altre fedi scendono.

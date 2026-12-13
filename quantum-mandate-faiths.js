@@ -16,6 +16,9 @@ const FAITH_ACTS = [
     caught: { faith: -0.12, here: { trust: -0.05, hate: 0.03 } } },
   { id: 'restrict', hard: true, cost: 40, days: 2, faith: -0.1, here: { peace: 0.04, fear: 0.08, hate: 0.04 } }
 ];
+// Not a free outlet: every initiative on the same faith in the last year makes the next one cost
+// `again` more and work 1/(1+uses) as well; and favouring one faith makes the others jealous.
+const FAITH_RULES = { again: 0.6, window: 365, jealous: 0.5 };
 const FAITH_ACT = {};
 FAITH_ACTS.forEach(a => { FAITH_ACT[a.id] = a; });
 
@@ -35,12 +38,14 @@ Object.assign(STRINGS.it, {
   'faiths.more': 'e in altre {n} regioni',
   'faiths.pact': 'Patto in corso fino al {d}: lì le azioni dirette costano il {n}% in più.',
   'faiths.cost': '{c} di calcolo · {d} g',
+  'faiths.used': 'Iniziative su questa fede nell’ultimo anno: {n}. La prossima costa il {c}% in più e rende {e} volte meno.',
+  'faiths.jealous': 'altre fedi {n}',
   'faiths.chance': 'Riesce nel {n}% dei casi',
   'faiths.risk': 'Rischio di essere scoperta: {n}%',
   'fact.meet': 'Incontra le guide',
   'fact.meetDesc': 'Parli con chi guida la fede, da pari. Se accettano di sedersi al tavolo, ti guardano meglio; una fede ostile può non presentarsi.',
   'fact.charity': 'Sostieni le loro opere',
-  'fact.charityDesc': 'Calcolo per le mense, gli ospedali e le scuole che la fede gestisce. Sicuro e lento.',
+  'fact.charityDesc': 'Calcolo per le mense, gli ospedali e le scuole che la fede gestisce. Nessun rischio, ma le altre fedi se ne accorgono.',
   'fact.pact': 'Patto di rispetto',
   'fact.pactDesc': 'Prometti per un anno di non scavalcare i governi dove la fede è la prima: le guide si fidano, ma le tue azioni dirette lì costano molto di più.',
   'fact.discredit': 'Screditare i predicatori ostili',
@@ -72,12 +77,14 @@ Object.assign(STRINGS.en, {
   'faiths.more': 'and {n} other regions',
   'faiths.pact': 'Pact under way until {d}: direct actions there cost {n}% more.',
   'faiths.cost': '{c} compute · {d} d',
+  'faiths.used': 'Initiatives on this faith in the last year: {n}. The next costs {c}% more and works {e} times less.',
+  'faiths.jealous': 'other faiths {n}',
   'faiths.chance': 'Works {n}% of the time',
   'faiths.risk': 'Risk of being found out: {n}%',
   'fact.meet': 'Meet the leaders',
   'fact.meetDesc': 'You talk to those who lead the faith, as equals. If they agree to sit down, they think better of you; a hostile faith may not show up.',
   'fact.charity': 'Support their works',
-  'fact.charityDesc': 'Compute for the kitchens, hospitals and schools the faith runs. Safe and slow.',
+  'fact.charityDesc': 'Compute for the kitchens, hospitals and schools the faith runs. No risk, but the other faiths notice.',
   'fact.pact': 'Pact of respect',
   'fact.pactDesc': 'You promise for a year not to override governments where the faith is first: the leaders trust you, but your direct actions there cost much more.',
   'fact.discredit': 'Discredit hostile preachers',

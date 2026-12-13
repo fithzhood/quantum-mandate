@@ -236,7 +236,16 @@ const CONFIG = {
     repressDeaths: 4, repressHit: { peace: -0.06, happiness: -0.03, fear: 0.05 }, repressFaith: 0.04,
     purgeDeaths: 2, purgeHit: { fear: 0.08, happiness: -0.04, trust: -0.06 },
     accidentWorld: 0.08, accidentHate: 0.15,
-    backExposedOdds: 0.15                   // a backed candidate who is caught out keeps this chance
+    backExposedOdds: 0.15,                  // a backed candidate who is caught out keeps this chance
+    // Slow changes of regime: they need no disaster, only time and a direction. Yearly odds, times
+    // how far past the threshold the region is (0-1 scale, see slowChange).
+    slow: {
+      selfcoup: { year: 0.5, minYears: 2 },          // a populist or sovereigntist in a democracy rules by decree: hate + inflation
+      reform: { year: 0.25, happy: 0.45, peace: 0.5 }, // a monarchy becomes a parliamentary democracy when the country is calm and well
+      opening: { year: 0.2, happy: 0.45 },             // a one-party state opens to free elections
+      transition: { year: 0.3, age: 68, happy: 0.4 }, // an ageing dictator hands over to elections
+      faith: { year: 0.2, share: 0.6, below: 0.4 }     // where one faith is most of the country and its leaders are hostile to you, the clergy takes power
+    }
   },
   // covert operations: chance of being found out = base + distrust + suspicion + watchdogs, then multipliers
   covertBase: 0.03, covertDistrust: 0.12, covertWatch: 0.02, covertWary: 1.3,
@@ -1098,9 +1107,21 @@ function bumpFaith(state, t, d) {
 }
 
 // =================================================================== faith initiatives
-function faithActCost(state, a) { return Math.round(a.cost * (1 + CONFIG.precedentCost * (state.precedent || 0))); }
+function faithUses(state, t) {
+  const u = (state.faithUses && state.faithUses[t]) || [];
+  return u.filter(d => state.day - d < FAITH_RULES.window).length;
+}
+function faithActCost(state, a, t) {
+  return Math.round(a.cost * (1 + CONFIG.precedentCost * (state.precedent || 0)) * (1 + FAITH_RULES.again * faithUses(state, t)));
+}
+function faithBoost(state, t, d) {
+  bumpFaith(state, t, d);
+  // favour one faith and the others take offence
+  if (d > 0) TRADITIONS.forEach(o => { if (o.id !== t) bumpFaith(state, o.id, -d * FAITH_RULES.jealous); });
+}
 function faithActChance(state, t, a) { return a.chance ? clamp(a.chance.base + a.chance.byFaith * state.faith[t], 0.05, 0.95) : 1; }
 function faithFollowers(t) { return REGION_IDS.reduce((s, id) => s + (faithOf(id)[t] || 0) * REGION[id].pop, 0); }
+function scaleDeltas(d, k) { const o = {}; for (const x in d) o[x] = d[x] * k; return o; }
 function faithHere(state, t, deltas) {
   REGION_IDS.forEach(id => {
     const sh = faithOf(id)[t];
@@ -1110,9 +1131,12 @@ function faithHere(state, t, deltas) {
 function faithAct(state, t, id) {
   const a = FAITH_ACT[id];
   if (!a || state.faith[t] == null) return null;
-  const cost = faithActCost(state, a);
+  const cost = faithActCost(state, a, t);
   if (state.compute < cost) return null;
   state.compute -= cost;
+  const k = 1 / (1 + faithUses(state, t));
+  state.faithUses = state.faithUses || {};
+  state.faithUses[t] = ((state.faithUses[t] || []).filter(d => state.day - d < FAITH_RULES.window)).concat(state.day);
   let key = 'feed.fact.' + id, kind = 'good';
   if (a.chance && rand(state) >= faithActChance(state, t, a)) {
     bumpFaith(state, t, a.failFaith || 0);
@@ -1123,8 +1147,8 @@ function faithAct(state, t, id) {
     state.suspicion = clamp01(state.suspicion + (a.susp || 0) * 2);
     key = 'feed.fact.' + id + 'Caught'; kind = 'bad';
   } else {
-    bumpFaith(state, t, a.faith);
-    if (a.here) faithHere(state, t, a.here);
+    faithBoost(state, t, a.faith * (a.faith > 0 ? k : 1));
+    if (a.here) faithHere(state, t, a.faith > 0 ? scaleDeltas(a.here, k) : a.here);
     if (a.susp) state.suspicion = clamp01(state.suspicion + a.susp);
     if (a.pactDays) { state.faithPact = state.faithPact || {}; state.faithPact[t] = state.day + a.pactDays; }
     if (a.hard) kind = 'warn';
@@ -1425,7 +1449,7 @@ function leaderArrives(state, o, L, reason, quiet) {
   }
   log(state, 'feed.newLeader', { region: o, leader: leaderRef(L), pers: L.pers, why: reason }, isDanger(L) ? 'bad' : 'warn');
   if (from && from !== L.regime && !L.puppet) {
-    const by = reason === 'coup' || reason === 'revolt' ? reason : 'change';
+    const by = ['coup', 'revolt', 'selfcoup', 'reform', 'opening', 'transition', 'faith'].indexOf(reason) >= 0 ? reason : 'change';
     log(state, 'feed.regimeChange', { region: o, from: from, to: L.regime, by: by }, 'warn');
     emit(state, { type: 'crisis', eventId: 'regimeChange', regionId: o, from: from, to: L.regime, by: by });
   } else if (!quiet) emit(state, { type: 'crisis', eventId: 'newLeader', regionId: o });
@@ -1576,6 +1600,51 @@ function revolt(state, o) {
   leaderArrives(state, o, makeLeader(state, o, to, { avoid: old ? [old.pic] : [] }), 'revolt');
 }
 
+// The slow changes of regime. Each has a pull from 0 to 1; the daily odds are year/365 x pull.
+function slowPull(state, o, L, v) {
+  const S = CONFIG.leaders.slow;
+  const years = (state.day - (L.since || 0)) / 365;
+  const out = {};
+  if (L.regime === 'demo' && (L.pers === 'populist' || L.pers === 'sovereign') && years >= S.selfcoup.minYears)
+    out.selfcoup = clamp01((v.hate - 0.25) * 2 + Math.max(0, (v.inflation || 0) - 0.25) * 2);
+  if (L.regime === 'king') out.reform = clamp01((v.happiness - S.reform.happy) * 5) * clamp01((v.peace - S.reform.peace) * 5);
+  if (L.regime === 'party') out.opening = clamp01((v.happiness - S.opening.happy) * 4) * (v.fear < 0.3 ? 1 : 0.5);
+  if (L.regime === 'dict' && leaderAge(state, L) >= S.transition.age) out.transition = clamp01((v.happiness - S.transition.happy) * 4 + 0.2);
+  const f = mainFaith(o);
+  if (f && L.regime !== 'theo' && (faithOf(o)[f] || 0) >= S.faith.share && state.faith[f] < S.faith.below)
+    out.faith = clamp01((S.faith.below - state.faith[f]) * 5);
+  return out;
+}
+function slowChange(state, o, L, v) {
+  const S = CONFIG.leaders.slow;
+  const pull = slowPull(state, o, L, v);
+  for (const k in pull) {
+    if (!(pull[k] > 0) || rand(state) >= S[k].year / 365 * pull[k]) continue;
+    const r = state.regions[o];
+    const old = leaderRef(L);
+    log(state, 'feed.slow.' + k, { region: o, leader: old }, k === 'selfcoup' || k === 'faith' ? 'bad' : 'warn');
+    if (k === 'selfcoup') {
+      // the same person stays, with new powers and no more elections
+      const N = Object.assign({}, L, { regime: 'dict' });
+      N.term = 0;
+      leaderArrives(state, o, N, 'selfcoup');
+    } else if (k === 'faith') {
+      leaderArrives(state, o, makeLeader(state, o, 'theo', { avoid: [L.pic] }), 'faith');
+    } else {
+      // a change towards elections: the outgoing ruler calls them, the vote card tells the rest
+      const from = r.regime;
+      r.leader = null;
+      r.regime = 'demo';
+      log(state, 'feed.regimeChange', { region: o, from: from, to: 'demo', by: k }, 'good');
+      const sc = startSuccession(state, o, k, 'demo');
+      if (sc) { sc.from = from; sc.by = k; }
+    }
+    state.stats.slowChanges = (state.stats.slowChanges || 0) + 1;
+    return true;
+  }
+  return false;
+}
+
 function leaderDeathRisk(state, L) {
   const C = CONFIG.leaders;
   return C.deathBase * Math.exp((leaderAge(state, L) - 60) / C.deathScale) / 365;
@@ -1608,6 +1677,7 @@ function updateLeaders(state) {
     const weak = (r.weak || 0) > state.day ? C.weakMult : 1;
     if (!L.puppet && rand(state) < C.coup * Math.max(0, C.coupPeace - v.peace) * weak * (L.regime === 'dict' ? C.coupDict : 1)) { coup(state, o); return; }
     if (!L.puppet && L.regime !== 'demo' && rand(state) < C.revolt * Math.max(0, C.revoltHappy - v.happiness) * weak) { revolt(state, o); return; }
+    if (!L.puppet && !busy && slowChange(state, o, L, v)) return;
     // the leader's own hand on the region
     const P = PERS[L.pers];
     if (P.drift) for (const k in P.drift) r[k] = clamp01(r[k] + P.drift[k] / 365);
@@ -4396,17 +4466,21 @@ function renderFaiths() {
       const mood = f < C.faithHateBelow ? 'hostile' : f > 0.5 ? 'warm' : 'cold';
       const strong = REGION_IDS.filter(id => (faithOf(id)[tr.id] || 0) >= 0.3).sort((a, b) => (faithOf(b)[tr.id] * REGION[b].pop) - (faithOf(a)[tr.id] * REGION[a].pop));
       const pact = game.faithPact && game.faithPact[tr.id] > game.day;
+      const uses = faithUses(game, tr.id), k = 1 / (1 + uses);
       return '<section class="faith"><h3>' + esc(tx(tr.name)) + '</h3>' +
         '<div class="bars">' + barRow('fs-' + tr.id, t('faiths.attitude')) + '</div>' +
         '<p class="small ' + (mood === 'hostile' ? 'warn' : mood === 'warm' ? 'good' : '') + '">' + esc(t('faiths.mood.' + mood)) + '. ' +
         esc(t('faiths.followers', { n: Math.round(faithFollowers(tr.id)).toLocaleString(loc) })) + '. ' +
         esc(t('faiths.strong', { list: joinList(strong.slice(0, 5).map(id => tx(REGION[id].name))) + (strong.length > 5 ? ' ' + t('faiths.more', { n: strong.length - 5 }) : '') })) + '.</p>' +
+        (uses ? '<p class="small warn">' + esc(t('faiths.used', { n: uses, c: Math.round(FAITH_RULES.again * uses * 100), e: (1 + uses).toLocaleString(loc) })) + '</p>' : '') +
         (pact ? '<p class="small">' + esc(t('faiths.pact', { d: fmtDate(game.faithPact[tr.id]), n: Math.round((FAITH_ACT.pact.pactCost - 1) * 100) })) + '</p>' : '') +
         '<ul class="outlets">' + FAITH_ACTS.map(a => {
-          const cost = faithActCost(game, a);
+          const cost = faithActCost(game, a, tr.id);
           const off = game.compute < cost || (a.id === 'pact' && pact);
-          const fx = [t('faiths.fx', { f: fmtSigned(a.faith) })];
-          if (a.here) fx.push(joinList(deltaList(a.here)));
+          const kk = a.faith > 0 ? k : 1;
+          const fx = [t('faiths.fx', { f: fmtSigned(a.faith * kk) })];
+          if (a.faith > 0) fx.push(t('faiths.jealous', { n: fmtSigned(-a.faith * kk * FAITH_RULES.jealous) }));
+          if (a.here) fx.push(joinList(deltaList(a.faith > 0 ? scaleDeltas(a.here, kk) : a.here)));
           if (a.susp) fx.push(t('card.outSusp', { n: fmtPct(a.susp) }));
           const odds = a.chance ? t('faiths.chance', { n: fmtPct(faithActChance(game, tr.id, a)) }) : a.risk ? t('faiths.risk', { n: fmtPct(a.risk) }) : '';
           const armed = ui.factArm === tr.id + ':' + a.id;
@@ -4603,7 +4677,7 @@ function renderCard() {
     const RL = regionId ? game.regions[ownerOf(game, regionId)].leader : null;
     if (contest && ev.from && REGIMES[ev.from]) {
       const fr = t('card.regimeFromTo', { from: regimeLower(ev.from), to: regimeLower('demo') });
-      lines.push('<p class="regime-line"><strong>' + esc(fr.charAt(0).toUpperCase() + fr.slice(1)) + '</strong> <span class="muted">' + esc(t('regime.by.revolt')) + '</span></p>');
+      lines.push('<p class="regime-line"><strong>' + esc(fr.charAt(0).toUpperCase() + fr.slice(1)) + '</strong> <span class="muted">' + esc(t('regime.by.' + (ev.by || 'revolt'))) + '</span></p>');
     }
     if (contest && ev.eventId !== 'election') {
       lines.push('<p class="small"><strong>' + esc(t('succ.' + ev.why).charAt(0).toUpperCase() + t('succ.' + ev.why).slice(1)) + '.</strong></p>');
