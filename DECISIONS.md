@@ -282,3 +282,8 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
   - Speculazione in borsa, 100: inflazione +10, felicità −3.
   - Regala calcolo al governo, 150: fiducia +2 lì, ma precedente +8 (il mondo impara che minacciarti funziona) e fiducia −1 in tutte le altre regioni.
 - Le altre strade restano: rispondere con una politica, o lasciare che chiudano il data center.
+
+## v30: i data center tornano solo ad accumulare
+
+- Tolta la produzione extra dei data center introdotta in v25 (CONFIG.dcRegen 0,35 → 0): un data center alza solo il tetto di 50. Con i 4 iniziali la produzione torna da 5,6 a 4,2 al giorno. Per gestire meglio il calcolo (grandi imprese, soglia del 95%) si costruiscono data center nuovi.
+- Effetto misurato: le strategie dei bot finiscono peggio (mix: 3 rumori su 3, prima 1 rumore e 2 a metà), perché i prezzi della v25 erano stati tarati contando su quella produzione. Da tenere d'occhio nel prossimo bilanciamento.

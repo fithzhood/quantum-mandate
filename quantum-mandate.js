@@ -20,7 +20,7 @@ const CONFIG = {
   // Each connected data centre raises the cap and, a little, the daily compute.
   computeBase: 200,
   dcCap: 50,
-  dcRegen: 0.35,      // compute a day from every connected data centre
+  dcRegen: 0,         // compute a day from every connected data centre (v25-v29: 0.35; v30: data centres only store)
   // Inflation: 0 = stable prices. Above `pain` it eats into hunger, happiness and peace every day.
   // The base follows the value (money printed stays printed) and slowly returns to `rest`.
   inflation: {
