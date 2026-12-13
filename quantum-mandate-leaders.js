@@ -239,6 +239,8 @@ POLICIES.push(
 
 // ------------------------------------------------------------------ strings
 Object.assign(STRINGS.it, {
+  'act.regimeCost': 'Forma di governo: {regime}. Rispetto al prezzo base: consigli ×{advice}, ordini ×{order}, azione diretta ×{direct}, di nascosto ×{covert}.',
+  'act.regimeWorld': 'Su tutto il mondo il prezzo è la media dei governi collegati.',
   'regime.by.coup': 'con un colpo di stato', 'regime.by.revolt': 'con una rivoluzione', 'regime.by.change': 'con il nuovo capo',
   'feed.regimeChange': '{region}: si passa da {from} a {to}, {by}.',
   'card.regimeFromTo': 'da {from} a {to}',
@@ -322,6 +324,8 @@ Object.assign(STRINGS.it, {
   'end.coups': 'Colpi di stato'
 });
 Object.assign(STRINGS.en, {
+  'act.regimeCost': 'Form of government: {regime}. Against the base price: advice ×{advice}, orders ×{order}, direct action ×{direct}, covert ×{covert}.',
+  'act.regimeWorld': 'Over the whole world the price is the average of the connected governments.',
   'regime.by.coup': 'through a coup', 'regime.by.revolt': 'through a revolution', 'regime.by.change': 'with the new leader',
   'feed.regimeChange': '{region}: {from} gives way to {to}, {by}.',
   'card.regimeFromTo': 'from {from} to {to}',

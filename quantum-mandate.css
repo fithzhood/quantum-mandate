@@ -544,3 +544,7 @@ body[data-tab="world"] .pane-region { display: none; }
 .world-pick .lang-toggle { margin-top: 0; }
 .world-pick p { margin: 8px auto 0; max-width: 44ch; min-height: 2.6em; }
 .world-pick { margin: 18px 0 14px; }
+
+/* v25: the price of each mode, on its button */
+.mode .mcost { margin-left: 4px; font-size: .8em; opacity: .75; }
+.sheet .regime-cost { margin-top: 8px; }

@@ -17,9 +17,21 @@ const CONFIG = {
   // compute
   startCompute: 120,
   baseRegen: 4.2,     // a day, scaled by the share of the world still connected
-  // Data centres store compute, they do not make it faster: each connected one raises the cap.
+  // Each connected data centre raises the cap and, a little, the daily compute.
   computeBase: 200,
   dcCap: 50,
+  dcRegen: 0.35,      // compute a day from every connected data centre
+  // What a government costs to handle, by form of government and mode: a democracy has to be
+  // persuaded, not commanded; a dictator decides alone but his army resists you; a faith is the
+  // hardest to move; a government that is already yours costs little.
+  regimeCost: {
+    demo: { advice: 0.9, order: 1.4, direct: 1.3, covert: 1.2 },
+    king: { advice: 1, order: 0.9, direct: 1.1, covert: 0.9 },
+    dict: { advice: 1.2, order: 0.8, direct: 1.4, covert: 1.3 },
+    party: { advice: 1.1, order: 1, direct: 1.2, covert: 1.4 },
+    theo: { advice: 1.4, order: 1.3, direct: 1.5, covert: 1.1 },
+    ai: { advice: 0.6, order: 0.6, direct: 0.6, covert: 0.6 }
+  },
   dcMax: 3,
   globalCostMult: 8,
   modes: {
@@ -505,7 +517,8 @@ function tallyDeaths(state, d) {
 
 function regenRate(state) {
   const hubs = REGION_IDS.reduce((s, id) => s + (state.regions[id].connected ? lvl(state.regions[id], 'research') : 0), 0);
-  return CONFIG.baseRegen * (1 - disconnectedShare(state)) + CONFIG.researchCompute * hubs + techSum(state, 'regen');
+  return CONFIG.baseRegen * (1 - disconnectedShare(state)) + CONFIG.researchCompute * hubs + techSum(state, 'regen') +
+    CONFIG.dcRegen * connectedDataCenters(state);
 }
 
 function computeCap(state) {
@@ -1989,10 +2002,20 @@ function actionTargets(state, a) {
   return { ids: [a.target], skipped: 0 };
 }
 
+// The form of government of the owner: an AI government counts as 'ai'.
+function regimeOf(state, o) { const r = state.regions[o]; return r.aiRule ? 'ai' : (r.regime || 'demo'); }
+function regimeFactor(state, o, mode) {
+  const row = CONFIG.regimeCost[regimeOf(state, o)];
+  return row && row[mode] != null ? row[mode] : 1;
+}
 function actionCost(state, a) {
   const p = POLICY[a.policyId];
   let c = p.baseCost * CONFIG.modes[a.mode].cost;
-  if (a.target === 'world') c *= CONFIG.globalCostMult;
+  if (a.target === 'world') {
+    const ids = owners(state).filter(o => state.regions[o].connected);
+    c *= CONFIG.globalCostMult * (ids.length ? ids.reduce((s, o) => s + regimeFactor(state, o, a.mode), 0) / ids.length : 1);
+  } else if (state.regions[a.target]) c *= regimeFactor(state, a.target, a.mode);
+  if (a.target === 'world') { /* already priced */ }
   else if (!p.special && state.regions[a.target]) c *= 1 + CONFIG.realmCost * (realmOf(state, a.target).length - 1);
   if (p.id === 'datacenter' && a.target !== 'world' && state.regions[a.target] && canReopen(state, a.target)) c *= CONFIG.dcReopen;
   return Math.round(c);
@@ -3854,7 +3877,7 @@ function renderSheet() {
   const reopen = p.id === 'datacenter' && !isWorld && canReopen(game, s.target);
   const effects = p.id === 'datacenter'
     ? (reopen ? [t('act.dcReopen', { n: dcCapEach(game) })]
-      : [t('act.dcEffect', { n: dcCapEach(game) }),
+      : [t('act.dcEffect', { n: dcCapEach(game), r: CONFIG.dcRegen.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB') }),
        t('act.dcFear', { a: fmtPct(C.dcFear + (s.mode === 'direct' ? C.dcFearDirect : 0)), b: fmtPct(C.dcWorldFear) })])
     : deltaList(f.effects);
   const sides = [];
@@ -3899,8 +3922,8 @@ function renderSheet() {
     '<p class="pdesc">' + esc(reopen ? t('act.dcReopenDesc') : tx(p.desc)) + '</p>' + (p.id === 'rigged' && !isWorld ? pickBlock(s) : '') + '</div><div class="col">' +
     '<h3>' + esc(t('act.mode')) + '</h3><div class="modes' + (modes.length > 3 ? ' four' : '') + '" role="radiogroup">' +
     modes.map(m => '<button class="mode" role="radio" data-mode="' + m + '" aria-checked="' + (s.mode === m) + '"' + (modeAllowed(m) ? '' : ' disabled') + '>' +
-      esc(t('mode.' + m)) + '</button>').join('') + '</div>' +
-    '<p class="pdesc">' + esc(modeDesc) + '</p>' +
+      esc(t('mode.' + m)) + ' <span class="num mcost">' + actionCost(game, { target: s.target, policyId: s.policyId, mode: m }) + '</span></button>').join('') + '</div>' +
+    '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) +
     '<section class="forecast"><h3>' + esc(t('act.forecast')) + '</h3>' +
     '<div class="chance"><span>' + esc(t(isWorld ? 'act.chanceAvg' : 'act.chance')) + '</span><strong class="num">' + esc(chance) + '</strong></div>' +
     '<div class="band" aria-hidden="true"><span class="band-fill" style="transform:translateX(' + (band[0] * 100).toFixed(1) + '%) scaleX(' + Math.max(0.01, band[1] - band[0]).toFixed(3) + ')"></span>' +
@@ -3925,6 +3948,17 @@ function renderSheet() {
     (blockedMsg ? '<p class="blocked">' + esc(blockedMsg) + '</p>' : '') + '</div>' +
     '<div class="foot-btns"><button class="btn" data-close>' + esc(t('act.cancel')) + '</button>' +
     '<button class="btn primary" data-confirm' + (f.blocked ? ' disabled' : '') + '>' + esc(t('act.confirm')) + '</button></div></footer></div>';
+}
+
+// One line under the modes: why the prices are what they are here.
+function regimeCostLine(target) {
+  if (target === 'world') return '<p class="small muted">' + esc(t('act.regimeWorld')) + '</p>';
+  const o = target, reg = regimeOf(game, o);
+  if (game.regions[o].puppet) return '';
+  const row = CONFIG.regimeCost[reg];
+  if (!row) return '';
+  const fmt = x => (Math.round(x * 10) / 10).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB');
+  return '<p class="small muted regime-cost">' + esc(t('act.regimeCost', { regime: tx(REGIMES[reg].name), advice: fmt(row.advice), order: fmt(row.order), direct: fmt(row.direct), covert: fmt(row.covert) })) + '</p>';
 }
 
 const ACTION_KEYS = ['feed.adopted', 'feed.ignored', 'feed.complied', 'feed.refused', 'feed.direct', 'feed.directNow', 'feed.covert', 'feed.exposed',
@@ -4225,7 +4259,7 @@ function renderCard() {
     if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
     if (ev && def.id === 'dcThreat') {
-      lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.dcThreatIf', { region: tx(REGION[ev.regionId].name), n: dcCapEach(game), a: computeCap(game), b: computeCap(game) - dcCapEach(game) })) + '</p>');
+      lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.dcThreatIf', { region: tx(REGION[ev.regionId].name), n: dcCapEach(game), a: computeCap(game), b: computeCap(game) - dcCapEach(game), r: CONFIG.dcRegen.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB') })) + '</p>');
       lines.push('<p class="small">' + esc(t('card.dcThreatHow', { c: CONFIG.dcServeCost, h: deltaList(CONFIG.dcServe).join(', ') })) + '</p>');
     } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
     if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), 'deaths.ifExpires'));
