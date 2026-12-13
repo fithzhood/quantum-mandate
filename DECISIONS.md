@@ -299,3 +299,7 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
   - Limita il culto, 40 · 2 g, dura: guide −10, pace +4, ma paura +8 e odio +4 fra i fedeli.
 - Il sistema già esistente fa il resto: sotto 40 le guide spingono i fedeli all'odio, sopra 50 alla fiducia, quindi alzare una fede ostile è un investimento che rende nel tempo.
 - Le grandi imprese restano a prezzo fisso anche con il precedente alto (scelta di Luca, 13/12/2026): il precedente rincara le azioni e le iniziative verso le fedi, non le imprese mondiali.
+
+## v32: scheda delle fedi più sicura
+
+- Il bot ha eseguito "Limita il culto" senza volerlo: la carta della grande impresa stava sotto la scheda e il clic su "Chiudi" è caduto sull'iniziativa. Ora: le iniziative dure e nascoste chiedono un secondo clic ("Conferma: ..."); in fondo alla scheda c'è "Chiudi la scheda"; quando arriva una carta la scheda si chiude, senza far ripartire il tempo.

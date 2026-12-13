@@ -21,6 +21,9 @@ FAITH_ACTS.forEach(a => { FAITH_ACT[a.id] = a; });
 
 Object.assign(STRINGS.it, {
   'faiths.open': 'Apri la scheda delle fedi',
+  'faiths.close': 'Chiudi la scheda delle fedi',
+  'faiths.closeBtn': 'Chiudi la scheda',
+  'faiths.confirm': 'Conferma: {name}',
   'faiths.title': 'Fedi',
   'faiths.lead': 'Come ti vedono le guide di ogni fede, quanti le seguono e dove sono forti. Le iniziative valgono per tutte le regioni della fede, in proporzione a quanti fedeli ci sono.',
   'faiths.attitude': 'Le guide verso di te',
@@ -55,6 +58,9 @@ Object.assign(STRINGS.it, {
 });
 Object.assign(STRINGS.en, {
   'faiths.open': 'Open the faiths sheet',
+  'faiths.close': 'Close the faiths sheet',
+  'faiths.closeBtn': 'Close the sheet',
+  'faiths.confirm': 'Confirm: {name}',
   'faiths.title': 'Faiths',
   'faiths.lead': 'How each faith’s leaders see you, how many follow it and where it is strong. Initiatives apply to every region of the faith, in proportion to how many of its faithful live there.',
   'faiths.attitude': 'Leaders towards you',

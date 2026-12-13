@@ -4352,6 +4352,7 @@ function chooseDilemma(choice, all) {
 
 // ------------------------------------------------------------ settings
 function openFaiths() {
+  ui.factArm = null;
   openModal('faiths');
   renderFaiths();
 }
@@ -4360,7 +4361,7 @@ function renderFaiths() {
   const C = CONFIG;
   $('#modal-body').innerHTML =
     '<div class="settings faiths"><header class="sheet-head"><h2>' + esc(t('faiths.title')) + '</h2>' +
-    '<button class="icon-btn" data-close aria-label="' + esc(t('set.close')) + '">' + ICONS.close + '</button></header>' +
+    '<button class="icon-btn" data-close aria-label="' + esc(t('faiths.close')) + '">' + ICONS.close + '</button></header>' +
     '<p class="small">' + esc(t('faiths.lead')) + '</p>' +
     TRADITIONS.map(tr => {
       const f = game.faith[tr.id];
@@ -4380,11 +4381,13 @@ function renderFaiths() {
           if (a.here) fx.push(joinList(deltaList(a.here)));
           if (a.susp) fx.push(t('card.outSusp', { n: fmtPct(a.susp) }));
           const odds = a.chance ? t('faiths.chance', { n: fmtPct(faithActChance(game, tr.id, a)) }) : a.risk ? t('faiths.risk', { n: fmtPct(a.risk) }) : '';
-          return '<li><button class="btn small-btn' + (a.hard ? ' hard' : '') + '" data-fact="' + tr.id + ':' + a.id + '"' + (off ? ' disabled' : '') + '>' + esc(t('fact.' + a.id)) +
+          const armed = ui.factArm === tr.id + ':' + a.id;
+          return '<li><button class="btn small-btn' + (a.hard ? ' hard' : '') + (armed ? ' armed' : '') + '" data-fact="' + tr.id + ':' + a.id + '"' + (off ? ' disabled' : '') + '>' +
+            esc(armed ? t('faiths.confirm', { name: t('fact.' + a.id) }) : t('fact.' + a.id)) +
             ' <span class="num">' + esc(t('faiths.cost', { c: cost, d: a.days })) + '</span></button>' +
             '<span class="small">' + esc(t('fact.' + a.id + 'Desc')) + ' ' + esc(joinList(fx)) + '.' + (odds ? ' ' + esc(odds) + '.' : '') + '</span></li>';
         }).join('') + '</ul></section>';
-    }).join('') + '</div>';
+    }).join('') + '<div class="faiths-foot"><button class="btn" data-close>' + esc(t('faiths.closeBtn')) + '</button></div></div>';
   const bars = collectBars($('#modal-body'));
   TRADITIONS.forEach(tr => setBar(bars['fs-' + tr.id], 'trust', game.faith[tr.id]));
 }
@@ -4413,6 +4416,8 @@ function renderSettings() {
 const STICKY_CARDS = ['cult', 'dcClosed'];
 function showCard(card, auto) {
   if (auto && ui.card && STICKY_CARDS.indexOf(ui.card.eventId) >= 0 && STICKY_CARDS.indexOf(card.eventId) < 0) return;
+  // a card never sits under the faiths sheet: a click meant for the card must not hit an initiative
+  if ($('#modal').getAttribute('data-kind') === 'faiths') { ui.resumeAfterModal = false; closeModal(); }
   ui.card = card;
   ui.cardLeft = auto && STICKY_CARDS.indexOf(card.eventId) < 0 ? CONFIG.cardSeconds * 1000 : 0;
   renderCard();
@@ -4864,6 +4869,9 @@ function onClick(e) {
   if (d.faiths !== undefined) { openFaiths(); return; }
   if (d.fact && !el.disabled) {
     const parts = d.fact.split(':');
+    const fa = FAITH_ACT[parts[1]];
+    if (fa && (fa.hard || fa.covert) && ui.factArm !== d.fact) { ui.factArm = d.fact; renderFaiths(); return; }
+    ui.factArm = null;
     const k = faithAct(game, parts[0], parts[1]);
     if (k) { toast(feedText(game.feed.find(x => x.key === k) || game.feed[0]), k.indexOf('Caught') >= 0 ? 'bad' : ''); renderTick(); drainFx(); if (!$('#modal').hidden) renderFaiths(); }
     return;

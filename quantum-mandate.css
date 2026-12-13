@@ -556,3 +556,5 @@ body[data-tab="world"] .pane-region { display: none; }
 .faiths .faith { margin-top: 14px; }
 .faiths .faith h3 { margin: 0 0 4px; }
 .outlets .btn.hard { color: #f2c9c4; }
+.outlets .btn.armed { background: #6b2a24; color: #fff; }
+.faiths-foot { display: flex; justify-content: flex-end; margin: 16px 0 4px; }
