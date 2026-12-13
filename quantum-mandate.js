@@ -135,6 +135,7 @@ const CONFIG = {
   // compute left at the cap: after idleGrace days the idle data centres cost trust and climate;
   // idle counts days at the cap, fading over a year: at idleClose a government shuts one down
   idleGrace: 30, idleTrust: 0.0002, idleClimate: 0.00003,
+  idleZone: 0.05,     // within 5% of the cap counts as full: the data centres already run idle
   idleClose: 150, idleFade: 1 / 365,
   idleWarnAt: 0.7,             // at this share of idleClose a warning goes out, once
   dcReopen: 0.5,               // reopening a closed data centre: half the cost, no fear
@@ -418,9 +419,12 @@ function connectedDataCenters(state) {
 }
 
 // Compute that sits at the cap is wasted, and the data centres burn power for nothing.
+function nearFull(state, cap) {
+  return state.compute >= (cap == null ? computeCap(state) : cap) * (1 - CONFIG.idleZone) - 0.01;
+}
 function updateIdle(state, cap) {
   const C = CONFIG;
-  const full = state.compute >= cap - 0.01;
+  const full = nearFull(state, cap);
   state.idle = (state.idle || 0) * (1 - C.idleFade) + (full ? 1 : 0);
   state.fullDays = full ? (state.fullDays || 0) + 1 : 0;
   if (state.fullDays === C.idleGrace) log(state, 'feed.idle', { n: C.idleGrace }, 'bad');
@@ -3122,7 +3126,7 @@ function startGame(state) {
   closeModal();
   hideCard();
   $('#edge').classList.remove('on');
-  ui.wasFull = game.compute >= computeCap(game);
+  ui.wasFull = nearFull(game);
   buildMap();
   showScreen('game');
   renderAll();
@@ -3829,9 +3833,12 @@ function renderTop() {
   mini.classList.toggle('ok', tr >= need);
   const cap = computeCap(game);
   $('#compute-cap').textContent = '/' + fmtInt(cap);
-  const full = game.compute >= cap;
+  const full = nearFull(game, cap);
+  const atCap = game.compute >= cap - 0.01;
   const idleNow = full && (game.fullDays || 0) > CONFIG.idleGrace;
-  $('#regen').textContent = idleNow ? t(window.innerWidth < 900 ? 'top.idleShort' : 'top.idle', { n: game.fullDays }) : full ? t(window.innerWidth < 900 ? 'top.fullShort' : 'top.full') : t('top.regen', { n: regenRate(game).toFixed(1) });
+  const narrowTop = window.innerWidth < 900;
+  $('#regen').textContent = idleNow ? t(narrowTop ? 'top.idleShort' : 'top.idle', { n: game.fullDays }) : atCap ? t(narrowTop ? 'top.fullShort' : 'top.full')
+    : full ? t(narrowTop ? 'top.nearShort' : 'top.near', { n: Math.round((1 - CONFIG.idleZone) * 100) }) : t('top.regen', { n: regenRate(game).toFixed(1) });
   $('#regen').classList.toggle('bad', idleNow);
   $('#regen').classList.toggle('warn', full);
   if (full && !ui.wasFull && !game.ended) toast(t('toast.full'), 'bad');
