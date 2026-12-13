@@ -119,3 +119,17 @@ Le richieste dopo la seconda partita alla cieca: gli ordini si usavano poco, il 
   - Sotto le barre ci sono la media dei cinque obiettivi, la fiducia e la paura, ciascuna con la soglia dell'Età dell'oro.
 - **Previsione.** La sfocatura scende da ±25 a ±12. La scansione costa 3 (10 sul mondo) invece di 8 (20).
 - **Esiti.** `mix` finisce 4 volte rinnovata, 1 inascoltata e 1 Età dell'oro; prima erano 3 rinnovate, 1 inascoltata, 1 oro e 1 a metà. Le altre strategie non cambiano.
+
+## v15: le crisi che il terzo playtest non vedeva (13 dicembre 2026)
+
+Il terzo agente si è accorto solo dopo che il tetto del calcolo era sceso da 400 a 350, e ha detto di non aver visto nessun messaggio. Si è confuso anche sulla guerra.
+
+- **Chiusura dei data center.**
+  - La carta compariva, ma si richiudeva dopo 20 secondi e il primo evento successivo la sostituiva.
+  - Ora questa carta e quella del culto (`STICKY_CARDS`) non si chiudono da sole e nessun'altra carta le spinge via.
+  - La chiusura ferma il gioco anche con la pausa automatica spenta, mostra un toast e dice il tetto prima e dopo e il costo per riaprire. Il pulsante «Riapri» apre la scheda del data center in quella regione.
+  - A 0,7 della soglia di chiusura arriva un solo preavviso (`idleWarnAt`).
+- **Guerre e pandemia tra gli eventi aperti.** Prima erano solo carte: chiusa la carta o ricaricata la pagina, sparivano dalla lista insieme al loro «Rispondi». Ora stanno in cima agli eventi aperti, con l'intensità, e contano nel numero sulla scheda Eventi. Un tocco riapre la carta.
+- **La carta della guerra.** Dice dove manca ancora la tregua e dove regge già. «Rispondi» apre la prima regione senza tregua.
+- **Invasione e crisi di confine.** La carta dice in quale percentuale dei casi diventano una guerra se scadono. La scheda Mondo le elenca sotto «Crisi in corso», perché diceva «Nessuna guerra, per ora» mentre un'invasione stava per scadere.
+- **Sul telefono.** La barra in alto scrive «fermo da N giorni» invece della frase intera, che usciva dallo schermo.

@@ -107,6 +107,7 @@ const CONFIG = {
   // idle counts days at the cap, fading over a year: at idleClose a government shuts one down
   idleGrace: 30, idleTrust: 0.0002, idleClimate: 0.00003,
   idleClose: 150, idleFade: 1 / 365,
+  idleWarnAt: 0.7,             // at this share of idleClose a warning goes out, once
   dcReopen: 0.5,               // reopening a closed data centre: half the cost, no fear
 
   // forecast
@@ -347,6 +348,12 @@ function updateIdle(state, cap) {
     state.climate = clamp01(state.climate - C.idleClimate);
     REGION_IDS.forEach(id => { const r = state.regions[id]; if (r.connected) r.trust = clamp01(r.trust - C.idleTrust); });
   }
+  if (state.idle < C.idleClose * 0.4) state.idleWarned = false;
+  if (!state.idleWarned && state.idle >= C.idleClose * C.idleWarnAt && connectedDataCenters(state) > 1) {
+    state.idleWarned = true;
+    log(state, 'feed.idleWarn', {}, 'bad');
+    emit(state, { type: 'idleWarn' });
+  }
   if (state.idle >= C.idleClose && connectedDataCenters(state) > 1) closeDataCenter(state);
 }
 
@@ -365,7 +372,7 @@ function closeDataCenter(state) {
   state.compute = Math.min(state.compute, computeCap(state));
   state.stats.dcClosed = (state.stats.dcClosed || 0) + 1;
   log(state, 'feed.dcClosed', { region: best, n: dcCapEach(state) }, 'bad');
-  emit(state, { type: 'crisis', eventId: 'dcClosed', regionId: best });
+  emit(state, { type: 'crisis', eventId: 'dcClosed', regionId: best, capFrom: computeCap(state) + dcCapEach(state), capTo: computeCap(state) });
 }
 
 function canReopen(state, o) { return realmOf(state, o).some(x => (state.regions[x].dcClosed || 0) > 0); }
@@ -2649,6 +2656,22 @@ function structSection(r) {
   }).join('') + '</ul>';
 }
 
+// Wars and the pandemic are not events with a deadline, but they are what most needs an answer:
+// they head the open list, and a tap brings their card back with its Respond button.
+function crisisRows() {
+  const nm = x => tx(REGION[x].name);
+  const rows = game.wars.map(w => '<li><button class="evrow crisis-row" data-war="' + w.uid + '"><span class="evdot" style="--pc:#e0524a"></span>' +
+    '<span class="evname">' + esc(t(w.kind === 'secession' ? 'events.secessionRow' : 'events.warRow')) + '<small>' + esc(t('events.warSides', { a: w.a.map(nm).join(', '), b: w.b.map(nm).join(', ') })) + '</small></span>' +
+    '<span class="evleft num">' + esc(t('events.intensity', { n: fmtPct(w.level) })) + '</span></button></li>');
+  if (game.pandemic) {
+    const ids = Object.keys(game.pandemic.lv);
+    rows.push('<li><button class="evrow crisis-row" data-plague="' + (ids[0] || '') + '"><span class="evdot" style="--pc:#c06bd6"></span>' +
+      '<span class="evname">' + esc(t('events.plagueRow')) + '<small>' + esc(t('events.plagueWhere', { n: ids.length })) + '</small></span>' +
+      '<span class="evleft num"></span></button></li>');
+  }
+  return rows.join('');
+}
+
 function eventRow(ev) {
   const def = EVENT[ev.eventId];
   return '<li><button class="evrow" data-event="' + ev.uid + '"><span class="evdot" style="--pc:' + def.color + '"></span>' +
@@ -2675,6 +2698,9 @@ function worldCrises() {
     const lv = Object.keys(game.pandemic.lv).map(x => game.pandemic.lv[x]);
     out.push('<li class="bad-line">' + esc(t('world.plagueLine', { n: lv.length, m: fmtPct(lv.reduce((a, b) => a + b, 0) / (lv.length || 1)) })) + '</li>');
   }
+  game.events.filter(ev => ev.eventId === 'invasion' || ev.eventId === 'border').forEach(ev => {
+    out.push('<li>' + esc(t('world.threatLine', { e: tx(EVENT[ev.eventId].name), r: tx(REGION[ev.regionId].name), n: fmtPct(ev.eventId === 'invasion' ? CONFIG.warFromInvasion : CONFIG.warFromBorder), d: ev.deadline - game.day })) + '</li>');
+  });
   return out.length ? '<ul class="crises small">' + out.join('') + '</ul>' : '<p class="note small">' + esc(t('world.noCrises')) + '</p>';
 }
 
@@ -2786,7 +2812,7 @@ function feedWatch(f) { return f.kind === 'bad' || FEED_WATCH.indexOf(f.key) >= 
 // open events and what became of them, wars, contagion: without the refusals
 const FEED_CRISIS = ['feed.event', 'feed.eventGlobal', 'feed.expired', 'feed.missed', 'feed.resolved', 'feed.resolvedTrust', 'feed.seized', 'feed.seizedTrust',
   'feed.war', 'feed.warJoin', 'feed.warEnd', 'feed.conquest', 'feed.secession', 'feed.independent', 'feed.pandemic', 'feed.plagueIn', 'feed.plagueOut',
-  'feed.plagueEnd', 'feed.dcClosed', 'feed.cult', 'feed.exposed', 'feed.puppetFall', 'feed.disconnected', 'feed.reconnected', 'feed.coalition'];
+  'feed.plagueEnd', 'feed.dcClosed', 'feed.idleWarn', 'feed.cult', 'feed.exposed', 'feed.puppetFall', 'feed.disconnected', 'feed.reconnected', 'feed.coalition'];
 function feedCrisis(f) { return FEED_CRISIS.indexOf(f.key) >= 0; }
 
 // consecutive lines that say the same thing about the same region become one line with a count
@@ -2815,14 +2841,15 @@ function feedRow(f, n) {
 function renderEventsPane() {
   const el = $('#pane-events');
   const head = game.feed[0];
-  const key = [lang, ui.feedFilter, game.events.map(e => e.uid).join(','), game.feedSeq || 0, game.feed.length, head ? head.day + head.key : ''].join('|');
+  const key = [lang, ui.feedFilter, game.events.map(e => e.uid).join(','), game.feedSeq || 0, game.feed.length, head ? head.day + head.key : '',
+    game.wars.map(w => w.uid + ':' + Math.round(w.level * 100)).join(','), game.pandemic ? Object.keys(game.pandemic.lv).length : 0].join('|');
   if (ui.keys.events !== key) {
     ui.keys.events = key;
     const watchCount = game.feed.filter(f => feedWatch(f) && game.day - f.day <= 60).length;
     const feedList = ui.feedFilter === 'watch' ? game.feed.filter(feedWatch) : ui.feedFilter === 'crisis' ? game.feed.filter(feedCrisis) : (game.feed.length > 1 || game.day > 0 ? game.feed : []);
     el.innerHTML =
       '<div class="events-cols"><div><h3>' + esc(t('events.open')) + '</h3>' +
-      (game.events.length ? '<ul class="evlist">' + game.events.slice().sort((a, b) => a.deadline - b.deadline).map(eventRow).join('') + '</ul>'
+      (game.events.length || game.wars.length || game.pandemic ? '<ul class="evlist">' + crisisRows() + game.events.slice().sort((a, b) => a.deadline - b.deadline).map(eventRow).join('') + '</ul>'
         : '<p class="empty small">' + esc(t('events.none')) + '</p>') + '</div>' +
       '<div><div class="feed-head"><h3>' + esc(t('events.feed')) + '</h3><div class="feed-filter" role="radiogroup">' +
       ['all', 'crisis', 'watch'].map(v => '<button class="ff" role="radio" data-feedfilter="' + v + '" aria-checked="' + (ui.feedFilter === v) + '">' +
@@ -2837,7 +2864,7 @@ function renderEventsPane() {
 function renderTabs() {
   document.body.setAttribute('data-tab', ui.tab);
   $$('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === ui.tab)));
-  const n = game ? game.events.length : 0;
+  const n = game ? game.events.length + game.wars.length + (game.pandemic ? 1 : 0) : 0;
   const badge = $('#tab-badge');
   badge.textContent = n ? String(n) : '';
   badge.hidden = !n;
@@ -2872,7 +2899,7 @@ function renderTop() {
   $('#compute-cap').textContent = '/' + fmtInt(cap);
   const full = game.compute >= cap;
   const idleNow = full && (game.fullDays || 0) > CONFIG.idleGrace;
-  $('#regen').textContent = idleNow ? t('top.idle', { n: game.fullDays }) : full ? t('top.full') : t('top.regen', { n: regenRate(game).toFixed(1) });
+  $('#regen').textContent = idleNow ? t(window.innerWidth < 900 ? 'top.idleShort' : 'top.idle', { n: game.fullDays }) : full ? t(window.innerWidth < 900 ? 'top.fullShort' : 'top.full') : t('top.regen', { n: regenRate(game).toFixed(1) });
   $('#regen').classList.toggle('bad', idleNow);
   $('#regen').classList.toggle('warn', full);
   if (full && !ui.wasFull && !game.ended) toast(t('toast.full'), 'bad');
@@ -3311,10 +3338,12 @@ function renderSettings() {
 }
 
 // ------------------------------------------------------------ event card
+// cards that wait for the player: they never close by themselves, and a later card does not push them away
+const STICKY_CARDS = ['cult', 'dcClosed'];
 function showCard(card, auto) {
+  if (auto && ui.card && STICKY_CARDS.indexOf(ui.card.eventId) >= 0 && STICKY_CARDS.indexOf(card.eventId) < 0) return;
   ui.card = card;
-  // the cult waits for an answer: its card does not close by itself
-  ui.cardLeft = auto && card.eventId !== 'cult' ? CONFIG.cardSeconds * 1000 : 0;
+  ui.cardLeft = auto && STICKY_CARDS.indexOf(card.eventId) < 0 ? CONFIG.cardSeconds * 1000 : 0;
   renderCard();
   const el = $('#card');
   // on a wide screen the card goes to the side of the map away from the region it is about
@@ -3336,10 +3365,16 @@ function hideCard() {
 
 function crisisLines(c) {
   const lines = [];
+  if (c.eventId === 'dcClosed' && c.capFrom != null) lines.push('<p class="small warn">' + esc(t('card.dcCap', { a: c.capFrom, b: c.capTo, c: actionCost(game, { target: ownerOf(game, c.regionId), policyId: 'datacenter', mode: 'order' }) })) + '</p>');
   const nm = x => tx(REGION[x].name);
   if (c.eventId === 'war' || c.eventId === 'secession') {
     const w = game.wars.find(x => x.uid === c.war);
-    if (w) lines.push('<p class="small">' + esc(t('card.atWar', { a: w.a.map(nm).join(', '), b: w.b.map(nm).join(', ') })) + '</p>');
+    if (w) {
+      lines.push('<p class="small">' + esc(t('card.atWar', { a: w.a.map(nm).join(', '), b: w.b.map(nm).join(', ') })) + '</p>');
+      const all = w.a.concat(w.b), need = all.filter(o => (w.calm[o] || 0) <= game.day), done = all.filter(o => (w.calm[o] || 0) > game.day);
+      if (need.length) lines.push('<p class="small warn">' + esc(t('card.truceNeed', { list: joinList(need.map(nm)) })) + '</p>');
+      if (done.length) lines.push('<p class="small">' + esc(t('card.truceDone', { list: joinList(done.map(nm)) })) + '</p>');
+    }
     else lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     lines.push('<p class="small">' + esc(t('card.warHow')) + '</p>');
   } else if (c.eventId === 'pandemic') {
@@ -3366,13 +3401,13 @@ function renderCard() {
     const key = [lang, 'crisis', c.eventId, c.war || '', c.regionId || '', choose, game.cult ? game.cult.stance : ''].join('|');
     if (body.getAttribute('data-key') !== key) {
       body.setAttribute('data-key', key);
-      const respond = (c.eventId === 'war' || c.eventId === 'secession' || c.eventId === 'pandemic') && c.regionId && game.regions[ownerOf(game, c.regionId)].connected;
+      const respond = (c.eventId === 'war' || c.eventId === 'secession' || c.eventId === 'pandemic' || c.eventId === 'dcClosed') && c.regionId && game.regions[ownerOf(game, c.regionId)].connected;
       body.innerHTML = artBlock('event-' + c.eventId) +
         '<div class="card-text"><p class="card-where">' + esc(c.regionId ? tx(REGION[c.regionId].name) : t('events.global')) + '</p>' +
         '<h3>' + esc(tx(cdef.name)) + '</h3><p>' + esc(tx(cdef.text)) + '</p>' + crisisLines(c) +
         '<div class="foot-btns">' +
         (choose ? '<button class="btn" data-cult="distance">' + esc(t('world.cultDistance')) + '</button><button class="btn primary" data-cult="embrace">' + esc(t('world.cultEmbrace')) + '</button>'
-          : '<button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' + (respond ? '<button class="btn primary" data-card-respond>' + esc(t('events.respond')) + '</button>' : '')) +
+          : '<button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' + (respond ? '<button class="btn primary" data-card-respond>' + esc(t(c.eventId === 'dcClosed' ? 'card.reopen' : 'events.respond')) + '</button>' : '')) +
         '</div><button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
       hydrateArt(body);
     }
@@ -3392,6 +3427,7 @@ function renderCard() {
     const lines = [];
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
     if (ev) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
+    if (ev && (def.id === 'invasion' || def.id === 'border')) lines.push('<p class="small warn">' + esc(t('events.mayWar', { n: fmtPct(def.id === 'invasion' ? CONFIG.warFromInvasion : CONFIG.warFromBorder) })) + '</p>');
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
     if (!ev && !regionId && def.scope === 'global') lines.push('<p class="note small">' + esc(t(def.good ? 'events.globalGood' : 'events.globalNote')) + '</p>');
@@ -3511,8 +3547,12 @@ function drainFx() {
       if (f) toast(feedText(f), 'tech');
     } else if (e.type === 'crisis') {
       if (e.regionId) pulseRegion(e.regionId);
-      showCard({ eventId: e.eventId, regionId: e.regionId || null, war: e.war || null, winner: e.winner || null }, true);
-      if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
+      showCard({ eventId: e.eventId, regionId: e.regionId || null, war: e.war || null, winner: e.winner || null, capFrom: e.capFrom, capTo: e.capTo }, true);
+      // losing a data centre is never missed: the game stops whatever the auto-pause setting
+      if ((ui.pauseOnEvent || e.eventId === 'dcClosed') && !game.paused) { game.paused = true; saveGame(game); }
+      if (e.eventId === 'dcClosed') { const f = game.feed.find(x => x.key === 'feed.dcClosed'); if (f) toast(feedText(f), 'bad'); }
+    } else if (e.type === 'idleWarn') {
+      toast(t('feed.idleWarn'), 'bad');
     } else if (e.type === 'exposed') {
       pulseRegion(e.regionId);
       const f = game.feed.find(x => x.key === 'feed.exposed');
@@ -3566,6 +3606,15 @@ function onClick(e) {
   if (d.act === 'region' && ui.selected) { const r = game.regions[ui.selected]; openSheet(ui.selected, r.connected ? 'food' : 'message', r.puppet ? 'puppet' : 'advice'); return; }
   if (d.act === 'build' && ui.selected) { openSheet(ui.selected, 'datacenter', game.regions[ui.selected].puppet ? 'puppet' : 'order'); return; }
   if (d.act === 'world') { openSheet('world', 'food', 'advice'); return; }
+  if (d.war) {
+    const w = game.wars.find(x => x.uid === Number(d.war));
+    if (w) { ui.selected = ownerOf(game, w.b[0]); renderMap(); showCard({ eventId: w.kind === 'secession' ? 'secession' : 'war', regionId: w.b[0], war: w.uid }, false); if (ui.tab === 'region') renderRegionPane(); }
+    return;
+  }
+  if (d.plague != null && el.hasAttribute('data-plague')) {
+    if (game.pandemic) showCard({ eventId: 'pandemic', regionId: d.plague || null }, false);
+    return;
+  }
   if (d.event) {
     const ev = game.events.find(x => x.uid === Number(d.event));
     if (ev) { ui.selected = ownerOf(game, ev.regionId); renderMap(); showCard({ uid: ev.uid, eventId: ev.eventId }, false); if (ui.tab === 'region') renderRegionPane(); }
@@ -3584,12 +3633,15 @@ function onClick(e) {
     const c = ui.card;
     const ev = game.events.find(x => x.uid === c.uid);
     hideCard();
-    const rid = ev ? ev.regionId : c.regionId;
+    let rid = ev ? ev.regionId : c.regionId;
+    const war = !ev && c.war ? game.wars.find(x => x.uid === c.war) : null;
+    if (war) rid = war.a.concat(war.b).find(o => (war.calm[o] || 0) <= game.day && game.regions[ownerOf(game, o)].connected) || rid;
     if (rid) {
       const o = ownerOf(game, rid);
       ui.selected = o;
       ui.tab = 'region';
       renderMap(); renderTabs(); renderRegionPane();
+      if (!ev && c.eventId === 'dcClosed') { openSheet(o, 'datacenter', game.regions[o].puppet ? 'puppet' : 'order'); return; }
       const pid = ev ? EVENT[ev.eventId].suggested.find(x => policyAvailable(game, o, POLICY[x])) || 'peace' : c.eventId === 'pandemic' ? 'health' : 'peace';
       openSheet(o, pid, game.regions[o].puppet ? 'puppet' : 'advice');
     }
@@ -3691,6 +3743,7 @@ const QM = {
   tick: function (n) { for (let i = 0; i < (n || 1) && !game.ended; i++) tickDay(game); renderTick(); drainFx(); },
   render: function () { renderAll(); },
   // crises on demand, for testing
+  save: function () { saveGame(game); },
   war: function (a, b) { startWar(game, [a], [b]); renderTick(); drainFx(); },
   plague: function (id) { startPandemic(game, id); renderTick(); drainFx(); },
   cult: function (id) {
