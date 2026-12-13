@@ -1065,6 +1065,15 @@ function isDanger(L) { return !!(L && PERS[L.pers] && PERS[L.pers].danger); }
 function dangerCount(state, except) {
   return owners(state).filter(o => o !== except && isDanger(state.regions[o].leader)).length;
 }
+// The player can say they will stay out of a vote or a succession: it is a promise, no backing after that.
+function handsOff(state, uid) {
+  const ev = state.events.find(x => x.uid === uid && x.cands);
+  if (!ev || ev.handsOff || ev.backed != null) return false;
+  ev.handsOff = true;
+  log(state, ev.eventId === 'election' ? 'feed.handsOffVote' : 'feed.handsOffSucc', { region: ev.regionId }, 'info');
+  return true;
+}
+
 function openSuccession(state, o) {
   return state.events.find(ev => (ev.eventId === 'election' || ev.eventId === 'succession') && ev.regionId === o) || null;
 }
@@ -1833,7 +1842,7 @@ function policyAvailable(state, target, p) {
   if (!r.connected) return p.id === 'message';
   if (p.war) return !!warOf(state, target);
   if (p.id === 'puppet') return !r.puppet && !r.aiRule;
-  if (p.id === 'rigged') return !!openSuccession(state, target);
+  if (p.id === 'rigged') { const sc = openSuccession(state, target); return !!sc && !sc.handsOff; }
   if (p.id === 'accident') return !!r.leader && !r.puppet && !r.aiRule && !openSuccession(state, target);
   if (p.id === 'takeover') return state.events.some(ev => ev.eventId === 'cession' && ev.regionId === target);
   if (p.id === 'invade') return !r.puppet && !warOf(state, target) && !!puppetAttacker(state, target);
@@ -3131,7 +3140,7 @@ function candHtml(ev, i) {
     leaderHead(L, inc ? '<span class="eyebrow-small">' + esc(t('card.incumbent')) + '</span>' : '') + regimeNote +
     '<span class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</span>' +
     '<span class="num cand-odds">' + esc(t('card.odds', { n: Math.round(odds * 100) })) + '</span>' +
-    (ev.backed == null && r.connected ? '<button class="btn small-btn" data-back="' + i + '">' + esc(t('card.back', { name: L.name })) + '</button>' : '') + '</div>';
+    (ev.backed == null && !ev.handsOff && r.connected ? '<button class="btn small-btn" data-back="' + i + '">' + esc(t('card.back', { name: L.name })) + '</button>' : '') + '</div>';
 }
 function pickBlock(s) {
   const ev = openSuccession(game, s.target);
@@ -3267,7 +3276,8 @@ function evDeathsLine(ev) {
 function eventRow(ev) {
   const def = EVENT[ev.eventId];
   return '<li><button class="evrow" data-event="' + ev.uid + '"><span class="evdot" style="--pc:' + def.color + '"></span>' +
-    '<span class="evname">' + esc(tx(def.name)) + '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' + evDeathsLine(ev) + '</span>' +
+    '<span class="evname">' + esc(tx(def.name)) + '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' + evDeathsLine(ev) +
+    (ev.handsOff ? '<small>' + esc(t('card.handsOffShort')) + '</small>' : '') + '</span>' +
     '<span class="evleft num" data-left="' + ev.uid + '"></span></button></li>';
 }
 
@@ -3460,7 +3470,7 @@ function renderEventsPane() {
 function renderTabs() {
   document.body.setAttribute('data-tab', ui.tab);
   $$('#tabs [data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === ui.tab)));
-  const n = game ? game.events.length + game.wars.length + (game.pandemic ? 1 : 0) : 0;
+  const n = game ? game.events.filter(e => !e.handsOff).length + game.wars.length + (game.pandemic ? 1 : 0) : 0;
   const badge = $('#tab-badge');
   badge.textContent = n ? String(n) : '';
   badge.hidden = !n;
@@ -4029,7 +4039,7 @@ function renderCard() {
   const regionId = ev ? ev.regionId : c.regionId;
   const where = regionId ? tx(REGION[regionId].name) : t('events.global');
   const body = $('#card-body');
-  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed', ev && ev.backed != null ? ev.backed : ''].join('|');
+  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed', ev && ev.backed != null ? ev.backed : '', ev && ev.handsOff ? 'h' : ''].join('|');
   if (body.getAttribute('data-key') !== key) {
     body.setAttribute('data-key', key);
     const ignore = def.ignore ? deltaList(def.ignore) : [];
@@ -4042,6 +4052,7 @@ function renderCard() {
     if (contest) {
       lines.push('<div class="cands">' + candHtml(ev, 0) + candHtml(ev, 1) + '</div>');
       if (ev.backed != null) lines.push('<p class="small warn">' + esc(t('card.backed', { name: ev.cands[ev.backed].name })) + '</p>');
+      if (ev.handsOff) lines.push('<p class="small">' + esc(t(ev.eventId === 'election' ? 'card.handsOffVote' : 'card.handsOffSucc')) + '</p>');
     }
     if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
@@ -4058,7 +4069,8 @@ function renderCard() {
       (ev ? (contest || def.id === 'cession' ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>') +
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
-      (ev && !contest ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') + '</div>' +
+      (ev && !contest ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') +
+      (contest && ev.backed == null && !ev.handsOff ? '<button class="btn primary" data-handsoff>' + esc(t('card.handsOff')) + '</button>' : '') + '</div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
     hydrateArt(body);
   }
@@ -4254,6 +4266,10 @@ function onClick(e) {
     return;
   }
   if (d.cardClose !== undefined) { hideCard(); return; }
+  if (d.handsoff !== undefined && ui.card) {
+    if (handsOff(game, ui.card.uid)) { toast(feedText(game.feed[0])); renderTick(); hideCard(); }
+    return;
+  }
   if (d.back != null && ui.card) {
     const ev = game.events.find(x => x.uid === ui.card.uid);
     hideCard();

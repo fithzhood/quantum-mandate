@@ -223,3 +223,7 @@ Richiesta di Luca: ogni regione ha un capo con un carattere, che cambia nel temp
 ## v21: rielezioni dopo un ricaricamento (13 dicembre 2026)
 
 Il quarto agente ha visto le elezioni ripartire il giorno dopo una rielezione. Dopo un ricaricamento il candidato in carica sulla carta è una copia del capo, e il nuovo mandato andava alla copia: ora va al capo in carica. Nella scheda la riga del capo dice «Qui comanda la presidente X, populista», con articolo e minuscole.
+
+## v22: «Non intervenire» sulle elezioni (13 dicembre 2026)
+
+Richiesta di Luca. Le carte di elezione e successione hanno un pulsante «Non intervenire». È una promessa: da quel momento «Favorisci un candidato» non è più disponibile per quel voto, i pulsanti Favorisci spariscono dalla carta e la cronaca lo registra. L'evento resta nella lista con la nota «non intervieni», ma non conta più nel numero sulla scheda Eventi, perché non aspetta una tua risposta. Non ha altri effetti sui numeri.
