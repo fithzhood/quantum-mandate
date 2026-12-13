@@ -112,6 +112,11 @@ const CONFIG = {
   // before closing one, the government gives notice (event dcThreat): put the servers to work for it,
   // or answer with a suggested policy, and the idle count starts over
   dcServeCost: 100, dcServe: { health: 0.03, happiness: 0.02 }, dcServeIdle: 0.3,
+  // disconnection and reconnection come as notices with 30 days to answer
+  discStay: 0.9,               // at the deadline the region leaves if hate is still above disconnectAt x this
+  discCalm: 0.06,              // answering the notice lowers hate this much
+  discCool: 60, askCool: 120,  // days before the same notice can come back
+  askAcceptTrust: 0.03, askIgnoredHate: 0.04,
 
   // forecast
   forecastBlur: 0.12,
@@ -172,6 +177,12 @@ const CONFIG = {
     weakMult: 3,                            // agitators triple both
     coupFromEvent: 0.35,                    // a Coup event left to run ends in a coup this often
     coupPers: { warmonger: 3, paranoid: 2, kleptocrat: 2, sovereign: 1, pragmatic: 1 },
+    coupDict: 0.4,                          // a dictator can be toppled by another general, less often
+    // a revolution does not always bring a vote: weights of the regime it brings
+    revolution: { demo: 6, party: 0.8, partyHome: 3, king: 1, theoFaith: 0.55, theo: 10 },
+    revolutionPeace: 0.05,
+    // what a vote leaves behind: happiness at home, and in the neighbours
+    voteFav: 0.03, voteUpset: 0.03, voteNearDanger: 0.02, voteNearCalm: 0.01,
     aiRevolt: 0.004, aiRevoltHate: 0.45,    // a region you govern rises when hate passes this or happiness falls under revoltHappy
     cedeTrust: 0.6,
     repressDeaths: 4, repressHit: { peace: -0.06, happiness: -0.03, fear: 0.05 }, repressFaith: 0.04,
@@ -286,8 +297,11 @@ function joinList(items) {
 }
 
 // =================================================================== state
-function newGame(seed) {
+function newGame(seed, opts) {
   seed = (seed >>> 0) || ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) || 1;
+  // the real world, or an invented one generated from its own seed
+  const world = opts && opts.world === 'fiction' ? { kind: 'fiction', seed: (seed * 7919 + 13) >>> 0 } : { kind: 'real' };
+  if (typeof FICTION !== 'undefined') FICTION.apply(world);
   const regions = {};
   REGIONS.forEach(d => {
     const s = d.start;
@@ -301,7 +315,7 @@ function newGame(seed) {
   });
   const state = {
     version: CONFIG.saveVersion,
-    seed: seed, rngState: seed,
+    seed: seed, rngState: seed, world: world,
     day: 0, speed: 1, paused: true,
     compute: CONFIG.startCompute, precedent: 0, climate: CONFIG.startClimate,
     regions: regions,
@@ -643,6 +657,30 @@ function updateFeelings(state) {
   state.precedent = clamp01(state.precedent * (1 - CONFIG.precedentDecay));
 }
 
+function disconnectRealm(state, o) {
+  setRealmConnected(state, o, false);
+  const lands = realmOf(state, o);
+  state.events = state.events.filter(ev => lands.indexOf(ev.regionId) < 0 || ev.eventId === 'reconnectAsk');
+  state.dilemmas = state.dilemmas.filter(d => d.regionId !== o);
+  log(state, 'feed.disconnected', { region: o }, 'bad');
+  emit(state, { type: 'disconnect', regionId: o });
+}
+function reconnectRealm(state, o) {
+  setRealmConnected(state, o, true);
+  log(state, 'feed.reconnected', { region: o }, 'good');
+  emit(state, { type: 'reconnect', regionId: o });
+}
+// The player takes the region back into the network.
+function acceptReconnect(state, uid) {
+  const ev = state.events.find(x => x.uid === uid && x.eventId === 'reconnectAsk');
+  if (!ev) return false;
+  state.events = state.events.filter(x => x.uid !== uid);
+  emit(state, { type: 'resolved', uid: uid, regionId: ev.regionId });
+  reconnectRealm(state, ev.regionId);
+  bumpRealm(state, ev.regionId, { trust: CONFIG.askAcceptTrust }, false);
+  return true;
+}
+
 // Welfare rank: 0 = best. Used to decide which disconnected regions want back.
 function welfareScore(r) { return (r.happiness + r.peace + r.health + (1 - r.hunger)) / 4; }
 function welfareRank(state, id) {
@@ -667,17 +705,11 @@ function updateConnections(state) {
     const r = state.regions[o];
     const hate = realmAvg(state, o, false).hate;
     if (r.puppet && hate > CONFIG.disconnectAt) { puppetFall(state, o); return; }
+    const open = id => state.events.some(ev => ev.eventId === id && ev.regionId === o);
     if (r.connected && hate > CONFIG.disconnectAt) {
-      setRealmConnected(state, o, false);
-      const lands = realmOf(state, o);
-      state.events = state.events.filter(ev => lands.indexOf(ev.regionId) < 0);
-      state.dilemmas = state.dilemmas.filter(d => d.regionId !== o);
-      log(state, 'feed.disconnected', { region: o }, 'bad');
-      emit(state, { type: 'disconnect', regionId: o });
+      if (!open('disconnectThreat') && (r.discCool || 0) <= state.day) spawnEvent(state, EVENT.disconnectThreat, o);
     } else if (!r.connected && hate < (r.wantsBack ? CONFIG.wantReconnectAt : CONFIG.reconnectAt)) {
-      setRealmConnected(state, o, true);
-      log(state, 'feed.reconnected', { region: o }, 'good');
-      emit(state, { type: 'reconnect', regionId: o });
+      if (!open('reconnectAsk') && (r.askCool || 0) <= state.day) spawnEvent(state, EVENT.reconnectAsk, o);
     }
   });
   // a territory always follows its owner's link
@@ -736,6 +768,18 @@ function updateEvents(state) {
     if (state.day >= ev.deadline && (ev.eventId === 'election' || ev.eventId === 'succession')) {
       ev.done = true;
       keep.push(ev);
+    } else if (state.day >= ev.deadline && (ev.eventId === 'disconnectThreat' || ev.eventId === 'reconnectAsk')) {
+      const o = ownerOf(state, ev.regionId);
+      const r = state.regions[o];
+      emit(state, { type: 'expired', uid: ev.uid, regionId: ev.regionId });
+      if (ev.eventId === 'disconnectThreat') {
+        r.discCool = state.day + CONFIG.discCool;
+        if (r.connected && realmAvg(state, o, false).hate > CONFIG.disconnectAt * CONFIG.discStay) disconnectRealm(state, o);
+        else log(state, 'feed.discLapsed', { region: o }, 'good');
+      } else {
+        r.askCool = state.day + CONFIG.askCool;
+        if (!r.connected) { bumpRealm(state, o, { hate: CONFIG.askIgnoredHate }, false); log(state, 'feed.askLapsed', { region: o }, 'bad'); }
+      }
     } else if (state.day >= ev.deadline && ev.eventId === 'dcThreat') {
       emit(state, { type: 'expired', uid: ev.uid, regionId: ev.regionId });
       if (connectedDataCenters(state) > 1) closeDataCenter(state, ev.regionId);
@@ -863,6 +907,7 @@ function resolveEventsFor(state, regionId, policyId, quiet) {
     const def = EVENT[ev.eventId];
     if (def.suggested.indexOf(policyId) < 0) return true;
     if (def.id === 'dcThreat') state.idle = CONFIG.idleClose * CONFIG.dcServeIdle;
+    if (def.id === 'disconnectThreat') { bumpRealm(state, regionId, { hate: -CONFIG.discCalm }, false); state.regions[regionId].discCool = state.day + CONFIG.discCool; }
     if (def.reward) applyDeltas(state, regionId, def.reward, 1, true);
     if (def.faithGain && ev.faith && state.faith[ev.faith] != null && !POLICY[policyId].hard) bumpFaith(state, ev.faith, def.faithGain);
     if (quiet) {
@@ -1184,10 +1229,11 @@ function initLeaders(state) {
 // What the log stores about a leader: the person may change, the line must not.
 function leaderRef(L) { return L ? { n: L.name, t: leaderTitle(L), g: L.g } : null; }
 
-function leaderArrives(state, o, L, reason) {
+function leaderArrives(state, o, L, reason, quiet) {
   const C = CONFIG;
   const r = state.regions[o];
   const prev = r.leader;
+  const from = r.aiRule ? 'ai' : r.regime;
   r.leader = L;
   r.regime = L.regime;
   if (!(prev && prev.uid === L.uid)) {
@@ -1205,7 +1251,35 @@ function leaderArrives(state, o, L, reason) {
     });
   }
   log(state, 'feed.newLeader', { region: o, leader: leaderRef(L), pers: L.pers, why: reason }, isDanger(L) ? 'bad' : 'warn');
-  emit(state, { type: 'crisis', eventId: 'newLeader', regionId: o });
+  if (from && from !== L.regime && !L.puppet) {
+    const by = reason === 'coup' || reason === 'revolt' ? reason : 'change';
+    log(state, 'feed.regimeChange', { region: o, from: from, to: L.regime, by: by }, 'warn');
+    emit(state, { type: 'crisis', eventId: 'regimeChange', regionId: o, from: from, to: L.regime, by: by });
+  } else if (!quiet) emit(state, { type: 'crisis', eventId: 'newLeader', regionId: o });
+}
+
+// The other owners that border a realm.
+function neighbourOwners(state, o) {
+  const out = [];
+  realmOf(state, o).forEach(id => (NEIGHBORS[id] || []).forEach(n => {
+    const q = ownerOf(state, n);
+    if (q !== o && out.indexOf(q) < 0) out.push(q);
+  }));
+  return out;
+}
+
+// A vote leaves a mood behind: content if the favourite won, split if not; the neighbours
+// worry about a dangerous winner and relax about a calm one.
+function voteReaction(state, ev, w) {
+  const C = CONFIG.leaders;
+  const L = ev.cands[w];
+  const fav = (w === 0 ? ev.odds : 1 - ev.odds) >= 0.5;
+  const here = fav ? { happiness: C.voteFav } : { happiness: -C.voteUpset, peace: -C.voteUpset / 2 };
+  const near = isDanger(L) ? { happiness: -C.voteNearDanger } : { happiness: C.voteNearCalm };
+  bumpRealm(state, ev.regionId, here, false);
+  const nb = neighbourOwners(state, ev.regionId).filter(n => state.regions[n].connected);
+  nb.forEach(n => bumpRealm(state, n, near, false));
+  return { winner: leaderRef(L), loser: leaderRef(ev.cands[1 - w]), fav: fav, here: here, near: near, nb: nb };
 }
 
 // A change of leader opens a contest between two candidates; the player may back one.
@@ -1254,15 +1328,20 @@ function resolveSuccession(state, ev) {
   const L = ev.cands[w];
   state.events = state.events.filter(x => x.uid !== ev.uid);
   emit(state, { type: 'resolved', uid: ev.uid });
+  const vote = ev.eventId === 'election';
+  const res = vote ? voteReaction(state, ev, w) : null;
   if (r.leader && L.uid === r.leader.uid) {
     // after a reload the candidate is a copy: the new term goes to the one in office
     r.leader.terms += 1;
     setTerm(state, r.leader);
     log(state, 'feed.reelected', { region: ev.regionId, leader: leaderRef(r.leader) }, 'info');
+    if (res) { res.re = true; emit(state, { type: 'crisis', eventId: 'electionResult', regionId: ev.regionId, res: res }); }
     return;
   }
   if (r.aiRule) { r.aiRule = false; }
-  leaderArrives(state, ev.regionId, L, ev.why);
+  const regimeBefore = r.regime;
+  leaderArrives(state, ev.regionId, L, ev.why, vote);
+  if (res && regimeBefore === L.regime) emit(state, { type: 'crisis', eventId: 'electionResult', regionId: ev.regionId, res: res });
   if (ev.backed != null) state.stats.backed = (state.stats.backed || 0) + 1;
 }
 
@@ -1289,15 +1368,39 @@ function coup(state, o) {
 }
 
 // the people rise: the regime falls and elections follow
+function revolutionRegime(state, o, from) {
+  const R = CONFIG.leaders.revolution;
+  const start = LEADER_REGION[o].start;
+  const w = { demo: R.demo };
+  if (from !== 'party') w.party = start.party ? R.partyHome : R.party;
+  if (from === 'dict' && start.king) w.king = R.king;
+  const f = mainFaith(o);
+  if (from !== 'theo' && f && state.faith[f] > R.theoFaith) w.theo = R.theo * (state.faith[f] - R.theoFaith);
+  return pickKey(state, w) || 'demo';
+}
+
 function revolt(state, o) {
   const r = state.regions[o];
   const old = r.leader;
+  const from = r.aiRule ? 'ai' : r.regime;
   log(state, r.aiRule ? 'feed.revoltAi' : 'feed.revolt', { region: o, leader: leaderRef(old) }, 'bad');
   if (r.aiRule) bumpRealm(state, o, { hate: CONFIG.leaders.aiRevoltHate }, false);
+  bumpRealm(state, o, { peace: -CONFIG.leaders.revolutionPeace }, false);
+  const ev = openSuccession(state, o);
+  if (ev) state.events = state.events.filter(x => x.uid !== ev.uid);
   r.leader = null;
   r.aiRule = false;
-  r.regime = 'demo';
-  startSuccession(state, o, 'revolt', 'demo');
+  const to = from === 'ai' ? 'demo' : revolutionRegime(state, o, from);
+  if (to === 'demo') {
+    r.regime = 'demo';
+    if (from !== 'demo') log(state, 'feed.regimeChange', { region: o, from: from, to: 'demo', by: 'revolt' }, 'warn');
+    // the vote card itself tells of the change of regime
+    const sc = startSuccession(state, o, 'revolt', 'demo');
+    if (sc && from !== 'demo') sc.from = from;
+    return;
+  }
+  r.regime = from;
+  leaderArrives(state, o, makeLeader(state, o, to, { avoid: old ? [old.pic] : [] }), 'revolt');
 }
 
 function leaderDeathRisk(state, L) {
@@ -1330,7 +1433,7 @@ function updateLeaders(state) {
     }
     // coups and revolts grow with unrest; agitators make them likelier
     const weak = (r.weak || 0) > state.day ? C.weakMult : 1;
-    if (!L.puppet && L.regime !== 'dict' && rand(state) < C.coup * Math.max(0, C.coupPeace - v.peace) * weak) { coup(state, o); return; }
+    if (!L.puppet && rand(state) < C.coup * Math.max(0, C.coupPeace - v.peace) * weak * (L.regime === 'dict' ? C.coupDict : 1)) { coup(state, o); return; }
     if (!L.puppet && L.regime !== 'demo' && rand(state) < C.revolt * Math.max(0, C.revoltHappy - v.happiness) * weak) { revolt(state, o); return; }
     // the leader's own hand on the region
     const P = PERS[L.pers];
@@ -2668,6 +2771,7 @@ const ui = {
   dilemmaScanned: false, resumeAfterModal: false,
   tiles: {}, panes: {}, keys: {}, reduced: false,
   pauseOnEvent: true,
+  world: (function () { try { return localStorage.getItem('quantum-mandate:world') === 'fiction' ? 'fiction' : 'real'; } catch (e) { return 'real'; } })(),
   feedFilter: 'all'
 };
 
@@ -2706,6 +2810,9 @@ function feedText(entry) {
     if (v.old && v.old.n) v.old = leaderLabel(v.old, true);
     if (v.why) v.why = t('succ.' + v.why);
     if (v.how != null) v.how = t('accident.' + v.how);
+    if (v.from && REGIMES[v.from]) v.from = regimeLower(v.from);
+    if (v.to && REGIMES[v.to]) v.to = regimeLower(v.to);
+    if (v.by) v.by = t('regime.by.' + v.by);
     if (v.region) v.region = tx(REGION[v.region].name);
     if (v.policy) v.policy = tx(POLICY[v.policy].name);
     if (v.event) v.event = tx(EVENT[v.event].name);
@@ -2798,6 +2905,16 @@ function applyStaticText() {
   $$('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
   $$('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label', t(el.getAttribute('data-i18n-aria'))); });
   $$('[data-lang]').forEach(el => el.setAttribute('aria-pressed', String(el.getAttribute('data-lang') === lang)));
+  $$('[data-world]').forEach(el => el.setAttribute('aria-pressed', String(el.getAttribute('data-world') === ui.world)));
+  const wh = $('#world-help');
+  if (wh) wh.textContent = t('title.worldHelp.' + ui.world);
+}
+
+const WORLD_KEY = 'quantum-mandate:world';
+function setWorld(w) {
+  ui.world = w === 'fiction' ? 'fiction' : 'real';
+  try { localStorage.setItem(WORLD_KEY, ui.world); } catch (e) { /* ignore */ }
+  applyStaticText();
 }
 
 function setLang(l) {
@@ -2843,6 +2960,7 @@ function renderTitle() {
 }
 
 function startGame(state) {
+  if (typeof FICTION !== 'undefined') FICTION.apply(state.world);
   game = state;
   ui.selected = null;
   ui.tab = 'region';
@@ -3101,6 +3219,7 @@ function leaderLabel(ref, article, cap) {
   if (cap) s = s.charAt(0).toUpperCase() + s.slice(1);
   return s;
 }
+function regimeLower(id) { const n = tx(REGIMES[id].name); return id === 'ai' ? n.charAt(0).toLowerCase() + n.slice(1) : n.toLowerCase(); }
 function persName(id, g) { const n = PERS[id].name; return lang === 'it' ? n.it[g] : n.en; }
 function portrait(L, cls) {
   const sheet = L.pic >= 16 ? L.look + '-2' : L.look;
@@ -4004,6 +4123,21 @@ function hideCard() {
 function crisisLines(c) {
   const lines = [];
   if (c.eventId === 'pandemic' && game.pandemic) lines.push(deathsBlock(plagueDeaths(game, 30), 'deaths.perMonth'));
+  if (c.eventId === 'regimeChange' && c.from && c.to) {
+    const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+    lines.push('<p class="regime-line"><strong>' + esc(cap(t('card.regimeFromTo', { from: regimeLower(c.from), to: regimeLower(c.to) }))) + '</strong> <span class="muted">' + esc(t('regime.by.' + (c.by || 'change'))) + '</span></p>');
+    const L = game.regions[c.regionId].leader;
+    if (L) lines.push('<div class="leader' + (isDanger(L) ? ' danger' : '') + '">' + leaderHead(L) + '<p class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</p></div>');
+    else lines.push('<p class="small">' + esc(t('card.regimeInterim', { n: CONFIG.leaders.electionDays })) + '</p>');
+  }
+  if (c.eventId === 'electionResult' && c.res) {
+    const R = c.res;
+    const L = game.regions[c.regionId].leader;
+    if (L) lines.push('<div class="leader' + (isDanger(L) ? ' danger' : '') + '">' + leaderHead(L) + '<p class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</p></div>');
+    lines.push('<p class="small">' + esc(t(R.re ? 'card.voteRe' : R.fav ? 'card.voteWon' : 'card.voteUpset', { a: leaderLabel(R.winner, true), b: leaderLabel(R.loser, true) })) + '</p>');
+    lines.push('<p class="small"><strong>' + esc(t('card.voteHere')) + ':</strong> ' + esc(joinList(deltaList(R.here))) + '</p>');
+    if (R.nb.length) lines.push('<p class="small"><strong>' + esc(t('card.voteNear', { list: joinList(R.nb.map(n => tx(REGION[n].name))) })) + ':</strong> ' + esc(joinList(deltaList(R.near))) + '</p>');
+  }
   if ((c.eventId === 'newLeader' || c.eventId === 'repression' || c.eventId === 'purge') && c.regionId) {
     const L = game.regions[c.regionId].leader;
     if (L) lines.push('<div class="leader' + (isDanger(L) && !L.puppet ? ' danger' : '') + '">' + leaderHead(L) + '<p class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</p></div>');
@@ -4045,7 +4179,8 @@ function renderCard() {
   if (cdef && cdef.scope === 'crisis') {
     const body = $('#card-body');
     const choose = c.eventId === 'cult' && game.cult && !game.cult.stance;
-    const key = [lang, 'crisis', c.eventId, c.war || '', c.regionId || '', choose, game.cult ? game.cult.stance : ''].join('|');
+    const key = [lang, 'crisis', c.eventId, c.war || '', c.regionId || '', choose, game.cult ? game.cult.stance : '', c.to || '', c.res ? c.res.winner.n : ''].join('|');
+    $('#card').classList.remove('wide');
     if (body.getAttribute('data-key') !== key) {
       body.setAttribute('data-key', key);
       const respond = (c.eventId === 'war' || c.eventId === 'secession' || c.eventId === 'pandemic' || c.eventId === 'dcClosed') && c.regionId && game.regions[ownerOf(game, c.regionId)].connected;
@@ -4073,7 +4208,12 @@ function renderCard() {
     const ignore = def.ignore ? deltaList(def.ignore) : [];
     const lines = [];
     const contest = ev && ev.cands;
+    $('#card').classList.toggle('wide', !!contest);
     const RL = regionId ? game.regions[ownerOf(game, regionId)].leader : null;
+    if (contest && ev.from && REGIMES[ev.from]) {
+      const fr = t('card.regimeFromTo', { from: regimeLower(ev.from), to: regimeLower('demo') });
+      lines.push('<p class="regime-line"><strong>' + esc(fr.charAt(0).toUpperCase() + fr.slice(1)) + '</strong> <span class="muted">' + esc(t('regime.by.revolt')) + '</span></p>');
+    }
     if (contest && ev.eventId !== 'election') {
       lines.push('<p class="small"><strong>' + esc(t('succ.' + ev.why).charAt(0).toUpperCase() + t('succ.' + ev.why).slice(1)) + '.</strong></p>');
     }
@@ -4087,8 +4227,12 @@ function renderCard() {
     if (ev && def.id === 'dcThreat') {
       lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.dcThreatIf', { region: tx(REGION[ev.regionId].name), n: dcCapEach(game), a: computeCap(game), b: computeCap(game) - dcCapEach(game) })) + '</p>');
       lines.push('<p class="small">' + esc(t('card.dcThreatHow', { c: CONFIG.dcServeCost, h: deltaList(CONFIG.dcServe).join(', ') })) + '</p>');
-    } else if (ev && !contest) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
+    } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
     if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), 'deaths.ifExpires'));
+    if (ev && def.id === 'epidemic' && !game.pandemic) lines.push('<p class="small warn">' + esc(t('events.mayPandemic', { n: fmtPct(CONFIG.pandFromEpidemic) })) + '</p>');
+    if (ev && def.id === 'coup') lines.push('<p class="small warn">' + esc(t('events.mayCoup', { n: fmtPct(CONFIG.leaders.coupFromEvent) })) + '</p>');
+    if (ev && def.id === 'disconnectThreat') lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.discIf', { region: tx(REGION[ev.regionId].name), n: fmtPct(CONFIG.disconnectAt * CONFIG.discStay), h: fmtPct(realmAvg(game, ownerOf(game, ev.regionId), false).hate), c: fmtPct(CONFIG.discCalm) })) + '</p>');
+    if (ev && def.id === 'reconnectAsk') lines.push('<p class="small">' + esc(t('card.askIf', { t: fmtPct(CONFIG.askAcceptTrust), h: fmtPct(CONFIG.askIgnoredHate) })) + '</p>');
     if (ev && (def.id === 'invasion' || def.id === 'border')) lines.push('<p class="small warn">' + esc(t('events.mayWar', { n: fmtPct(def.id === 'invasion' ? CONFIG.warFromInvasion : CONFIG.warFromBorder) })) + '</p>');
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
@@ -4097,10 +4241,11 @@ function renderCard() {
       artBlock('event-' + def.id) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
       '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
-      (ev ? (contest || def.id === 'cession' ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>') +
+      (ev ? (contest || def.id === 'cession' || !def.suggested.length ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>') +
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
-      (ev && !contest ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') +
+      (ev && def.id === 'reconnectAsk' ? '<button class="btn primary" data-accept-back>' + esc(t('card.acceptBack')) + '</button>' : '') +
+      (ev && !contest && def.id !== 'reconnectAsk' ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') +
       (ev && def.id === 'dcThreat' ? '<button class="btn primary" data-serve' + (game.compute < CONFIG.dcServeCost || !game.regions[ev.regionId].connected ? ' disabled' : '') + '>' + esc(t('card.dcServe', { c: CONFIG.dcServeCost })) + '</button>' : '') +
       (contest && ev.backed == null && !ev.handsOff ? '<button class="btn primary" data-handsoff>' + esc(t('card.handsOff')) + '</button>' : '') + '</div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
@@ -4216,7 +4361,7 @@ function drainFx() {
       if (f) toast(feedText(f), 'tech');
     } else if (e.type === 'crisis') {
       if (e.regionId) pulseRegion(e.regionId);
-      showCard({ eventId: e.eventId, regionId: e.regionId || null, war: e.war || null, winner: e.winner || null, capFrom: e.capFrom, capTo: e.capTo }, true);
+      showCard({ eventId: e.eventId, regionId: e.regionId || null, war: e.war || null, winner: e.winner || null, capFrom: e.capFrom, capTo: e.capTo, from: e.from, to: e.to, by: e.by, res: e.res }, true);
       // losing a data centre is never missed: the game stops whatever the auto-pause setting
       if ((ui.pauseOnEvent || e.eventId === 'dcClosed') && !game.paused) { game.paused = true; saveGame(game); }
       if (e.eventId === 'dcClosed') { const f = game.feed.find(x => x.key === 'feed.dcClosed'); if (f) toast(feedText(f), 'bad'); }
@@ -4258,7 +4403,8 @@ function onClick(e) {
     return;
   }
   const d = el.dataset;
-  if (el.id === 'btn-new') { startGame(newGame()); saveGame(game); return; }
+  if (el.id === 'btn-new') { startGame(newGame(0, { world: ui.world })); saveGame(game); return; }
+  if (d.world && !game) { setWorld(d.world); return; }
   if (el.id === 'btn-last') { const l = lastEnding(); if (l) { showScreen('end'); renderEnd(l.ended, l.stats, true); } return; }
   if (d.totitle !== undefined) { showScreen('title'); renderTitle(); return; }
   if (el.id === 'btn-continue') { const s = loadGame(); if (s) startGame(s); return; }
@@ -4298,6 +4444,10 @@ function onClick(e) {
     return;
   }
   if (d.cardClose !== undefined) { hideCard(); return; }
+  if (d.acceptBack !== undefined && ui.card) {
+    if (acceptReconnect(game, ui.card.uid)) { toast(feedText(game.feed[0])); hideCard(); renderAll(); }
+    return;
+  }
   if (d.serve !== undefined && ui.card && !el.disabled) {
     if (serveRegion(game, ui.card.uid)) { toast(feedText(game.feed[0])); hideCard(); renderTick(); renderTop(); }
     return;
@@ -4445,7 +4595,10 @@ const QM = {
   idle: function (n) { for (let i = 0; i < n; i++) { game.compute = computeCap(game); tickDay(game); } renderTick(); drainFx(); },
   conquer: function (a, b) { const w = startWar(game, [a], [b]); if (w) conquer(game, w, 'a'); renderTick(); drainFx(); },
   debugSuccession: function (id, why) { const ev = startSuccession(game, id, why || 'term'); renderTick(); drainFx(); return ev; },
-  feedText: function (f) { return feedText(f); }
+  feedText: function (f) { return feedText(f); },
+  coupNow: function (id) { coup(game, id); renderTick(); drainFx(); },
+  revoltNow: function (id) { revolt(game, id); renderTick(); drainFx(); },
+  acceptBack: function () { game.events.filter(e => e.eventId === 'reconnectAsk').map(e => e.uid).forEach(u => acceptReconnect(game, u)); renderTick(); }
 };
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

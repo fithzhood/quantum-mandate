@@ -11,7 +11,7 @@
 // Sheet 2: 16-19 kings, 20-23 queens, 24-25 men and 26-27 women in uniform,
 // 28-29 men and 30-31 women in religious robes.
 // the looks that already have their second sheet
-const PORTRAIT_SECOND = ['anglo', 'latam', 'europe', 'mena', 'africa', 'southasia', 'eastasia'];
+const PORTRAIT_SECOND = ['anglo', 'latam', 'europe', 'mena', 'africa', 'southasia', 'eastasia', 'seasia'];
 const PORTRAIT_CELLS = {
   civil: { m: [0, 1, 2, 3, 14], f: [4, 5, 6, 7, 15] },
   military: { m: [8, 9, 24, 25], f: [26, 27] },
@@ -190,6 +190,18 @@ const NAME_POOLS = {
   c.text = { it: 'Carri armati davanti al parlamento. Se la crisi non rientra entro la scadenza, l’esercito prende il potere.', en: 'Tanks outside parliament. If the crisis is not defused by the deadline, the army takes power.' };
 })();
 EVENTS.push(
+  { id: 'regimeChange', cat: 'signal', color: '#c98a4a', scope: 'crisis',
+    name: { it: 'Cambio di regime', en: 'Change of regime' },
+    text: { it: 'Non cambia solo chi comanda: cambiano le regole con cui si comanda, e chi ti ascolta.', en: 'It is not only who rules that changes: the rules of ruling change too, and who listens to you.' } },
+  { id: 'electionResult', cat: 'signal', color: '#8a8fd0', scope: 'crisis',
+    name: { it: 'Risultato delle elezioni', en: 'Election result' },
+    text: { it: 'Lo spoglio è finito. Il paese reagisce, e i vicini osservano.', en: 'The count is over. The country reacts, and the neighbours watch.' } },
+  { id: 'disconnectThreat', cat: 'signal', color: '#d06a5a', manual: true, deadline: 30, suggested: ['message', 'transparency', 'dialogue'],
+    name: { it: 'Minaccia di scollegamento', en: 'Threat to disconnect' },
+    text: { it: 'Il governo annuncia che fra un mese staccherà il paese dalla rete globale: niente più dati, niente più consigli. C’è ancora tempo per convincerlo.', en: 'The government announces that in a month it will cut the country off the global network: no more data, no more advice. There is still time to change its mind.' } },
+  { id: 'reconnectAsk', cat: 'signal', color: '#4fb8a8', manual: true, good: true, deadline: 30, suggested: [],
+    name: { it: 'Chiede di ricollegarsi', en: 'Asks to reconnect' },
+    text: { it: 'Da soli hanno visto gli altri andare avanti. Il governo chiede di tornare nella rete globale.', en: 'On their own, they watched the others move ahead. The government asks to rejoin the global network.' } },
   { id: 'succession', cat: 'signal', color: '#8a8fd0', manual: true, deadline: 30, suggested: ['rigged'],
     name: { it: 'Successione', en: 'Succession' },
     text: { it: 'Il potere è vacante. Due persone se lo contendono, e da chi lo prende dipende quanto ti ascolteranno.', en: 'Power is vacant. Two people are vying for it, and how far you will be heard depends on who takes it.' } },
@@ -227,6 +239,22 @@ POLICIES.push(
 
 // ------------------------------------------------------------------ strings
 Object.assign(STRINGS.it, {
+  'regime.by.coup': 'con un colpo di stato', 'regime.by.revolt': 'con una rivoluzione', 'regime.by.change': 'con il nuovo capo',
+  'feed.regimeChange': '{region}: si passa da {from} a {to}, {by}.',
+  'card.regimeFromTo': 'da {from} a {to}',
+  'card.regimeInterim': 'Per ora governa un comitato provvisorio. Si vota entro {n} giorni.',
+  'card.voteWon': 'Ha vinto {a}, come dicevano i sondaggi. Perde {b}.',
+  'card.voteUpset': 'Ha vinto {a}, contro i sondaggi. Perde {b}: il paese è diviso.',
+  'card.voteRe': 'Rielezione: {a} resta in carica. Perde {b}.',
+  'card.voteHere': 'Nel paese',
+  'card.voteNear': 'Nei paesi vicini ({list})',
+  'events.mayPandemic': 'Se non la curi, nell’{n}% dei casi diventa una pandemia che passa da un paese all’altro.',
+  'events.mayCoup': 'Se lo lasci scadere, nel {n}% dei casi l’esercito prende il potere.',
+  'card.discIf': '{region} si stacca dalla rete se l’odio è ancora sopra il {n}% (ora è al {h}%). Non vedrai più i suoi dati e potrai solo dare consigli. Rispondere qui abbassa l’odio di {c} punti',
+  'card.askIf': 'Se accetti torna subito nella rete, con fiducia +{t}. Se lasci cadere la richiesta, l’odio sale di {h} punti e per un po’ non la ripete.',
+  'card.acceptBack': 'Accetta il ricollegamento',
+  'feed.discLapsed': '{region}: il governo ci ha ripensato e resta nella rete.',
+  'feed.askLapsed': '{region}: la richiesta di ricollegarsi è caduta nel vuoto. Il paese se lo ricorderà.',
   'leader.head': 'Capo di stato',
   'leader.since': 'In carica dal {date}, {n} anni.',
   'leader.term.demo': 'Elezioni entro il {date}.',
@@ -294,6 +322,22 @@ Object.assign(STRINGS.it, {
   'end.coups': 'Colpi di stato'
 });
 Object.assign(STRINGS.en, {
+  'regime.by.coup': 'through a coup', 'regime.by.revolt': 'through a revolution', 'regime.by.change': 'with the new leader',
+  'feed.regimeChange': '{region}: {from} gives way to {to}, {by}.',
+  'card.regimeFromTo': 'from {from} to {to}',
+  'card.regimeInterim': 'A provisional committee governs for now. A vote follows within {n} days.',
+  'card.voteWon': '{a} won, as the polls said. {b} lost.',
+  'card.voteUpset': '{a} won against the polls. {b} lost: the country is split.',
+  'card.voteRe': 'Re-elected: {a} stays in office. {b} lost.',
+  'card.voteHere': 'In the country',
+  'card.voteNear': 'In the neighbours ({list})',
+  'events.mayPandemic': 'Left untreated, {n}% of the time it becomes a pandemic that moves from country to country.',
+  'events.mayCoup': 'Left to run, {n}% of the time the army takes power.',
+  'card.discIf': '{region} leaves the network if hate is still above {n}% (it is {h}% now). You will no longer see its data and can only advise. Answering here lowers hate by {c} points',
+  'card.askIf': 'If you accept it rejoins at once, trust +{t}. If you let the request drop, hate rises {h} points and it will not ask again for a while.',
+  'card.acceptBack': 'Accept the reconnection',
+  'feed.discLapsed': '{region}: the government thought again and stays on the network.',
+  'feed.askLapsed': '{region}: the request to reconnect went unanswered. The country will remember.',
   'leader.head': 'Head of state',
   'leader.since': 'In office since {date}, aged {n}.',
   'leader.term.demo': 'Elections by {date}.',

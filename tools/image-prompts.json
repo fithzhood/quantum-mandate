@@ -196,6 +196,50 @@
     {
       "id": "epilogue-shadow",
       "subject": "A peaceful city at golden hour seen from above, green parks and busy calm streets with small faceless figures, and across the whole scene the very faint long shadow of a large open hand cast from outside the frame, barely noticeable."
+    },
+    {
+      "id": "event-dcThreat",
+      "subject": "A large data center building at dusk with rows of humming server racks visible through a glass wall, most racks dark and idle with only a few cyan lights, a small group of faceless official silhouettes stands outside holding a long sheet of paper, an amber warning light blinking above the door."
+    },
+    {
+      "id": "event-dcClosed",
+      "subject": "A data center hall with its server racks powered down, cables hanging loose, a heavy shutter half lowered over the entrance, a single amber emergency lamp, dust in a beam of grey light; abandoned and silent."
+    },
+    {
+      "id": "event-regimeChange",
+      "subject": "A wide government palace facade at dawn: an old ornate banner being lowered on one side while a new plain banner of a different shape is raised on the other, small faceless crowds in the square below, scattered paper on the ground, abstract shapes only, no symbols or flags."
+    },
+    {
+      "id": "event-electionResult",
+      "subject": "A night election hall: a long table with transparent ballot boxes emptied and paper ballots in tidy stacks, a large screen with two abstract coloured bars of different length, small faceless silhouettes celebrating on one side and standing still on the other."
+    },
+    {
+      "id": "event-disconnectThreat",
+      "subject": "A coastal network station at night where a thick undersea cable comes ashore into a small building, a faceless technician silhouette holds a large lever, the cyan light along the cable flickering amber halfway, a calendar-like grid of thirty squares glowing faintly on a wall panel without numbers."
+    },
+    {
+      "id": "event-reconnectAsk",
+      "subject": "A quiet border crossing at morning where a broken line of cyan light on the ground is being joined again by two small faceless figures carrying a cable segment toward each other, soft warm sunrise behind a lonely country road."
+    },
+    {
+      "id": "event-succession",
+      "subject": "An empty high-backed chair at the head of a long state room, sunlight on the vacant seat, two small faceless silhouettes waiting on opposite sides of the room, folders on the table, a calm and uncertain mood."
+    },
+    {
+      "id": "event-cession",
+      "subject": "A ceremonial state room where a faceless official silhouette places a large old key on a table in front of a glowing cyan terminal screen, rows of empty chairs behind, a heavy curtain half drawn."
+    },
+    {
+      "id": "event-newLeader",
+      "subject": "A balcony of a government building above a square at morning, a single small faceless figure at the railing with arms slightly raised, crowds below as tiny dots, photographers as silhouettes with flashes, soft amber light."
+    },
+    {
+      "id": "event-repression",
+      "subject": "A narrow street at night lit by harsh white searchlights, rows of faceless uniformed silhouettes with riot shields, a few small civilian figures retreating into doorways, shuttered windows, cold blue and amber contrast."
+    },
+    {
+      "id": "event-purge",
+      "subject": "A long corridor of grey offices where many desks have been cleared and their monitors turned off, a few cardboard boxes on the floor, a single faceless silhouette walking away carrying a box, only one cyan screen still lit at the end."
     }
   ]
 }
