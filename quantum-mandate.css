@@ -105,6 +105,7 @@ button { font: inherit; color: inherit; }
 .trust-trend.down { color: #f2a59e; }
 .trust-sub { grid-column: 1 / -1; font-size: .72rem; color: var(--muted); white-space: nowrap; }
 .deaths { margin: 6px 0 2px; }
+.evname small.ev-dead { color: #f2a59e; }
 .deaths p { margin: 0 0 2px; }
 .deaths-ages { display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 14px; row-gap: 1px; margin: 0; font-size: .82rem; color: var(--muted); }
 .deaths-ages dt { margin: 0; }

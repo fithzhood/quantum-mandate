@@ -679,8 +679,10 @@ function updateEvents(state) {
   state.events.forEach(ev => {
     if (state.day >= ev.deadline) {
       const def = EVENT[ev.eventId];
-      if (def.ignore) { tallyDeaths(state, eventDeaths(state, ev)); applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true); }
-      log(state, def.good ? 'feed.missed' : 'feed.expired', { region: ev.regionId, event: ev.eventId }, def.good ? 'info' : 'bad');
+      const dead = def.ignore && !def.good ? eventDeaths(state, ev) : null;
+      if (def.ignore) { if (dead) tallyDeaths(state, dead); applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true); }
+      if (dead && dead.n >= 1) log(state, 'feed.expiredDeaths', { region: ev.regionId, event: ev.eventId, dead: Math.round(dead.n) }, 'bad');
+      else log(state, def.good ? 'feed.missed' : 'feed.expired', { region: ev.regionId, event: ev.eventId }, def.good ? 'info' : 'bad');
       STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) addStructure(state, ev.regionId, st.id, 1, null); });
       if (def.faithHit && ev.faith && state.faith[ev.faith] != null) bumpFaith(state, ev.faith, -def.faithHit);
       // crises left to run grow into bigger ones
@@ -2261,6 +2263,7 @@ function feedText(entry) {
     if (v.region) v.region = tx(REGION[v.region].name);
     if (v.policy) v.policy = tx(POLICY[v.policy].name);
     if (v.event) v.event = tx(EVENT[v.event].name);
+    if (v.dead != null) v.dead = fmtDeaths(v.dead);
     if (v.structure) v.structure = STRUCT[v.structure] ? tx(STRUCT[v.structure].name) : v.structure;
     if (v.gains) v.gains = joinList(deltaList(v.gains));
     if (v.regions) {
@@ -2740,21 +2743,29 @@ function structSection(r) {
 function crisisRows() {
   const nm = x => tx(REGION[x].name);
   const rows = game.wars.map(w => '<li><button class="evrow crisis-row" data-war="' + w.uid + '"><span class="evdot" style="--pc:#e0524a"></span>' +
-    '<span class="evname">' + esc(t(w.kind === 'secession' ? 'events.secessionRow' : 'events.warRow')) + '<small>' + esc(t('events.warSides', { a: w.a.map(nm).join(', '), b: w.b.map(nm).join(', ') })) + '</small></span>' +
+    '<span class="evname">' + esc(t(w.kind === 'secession' ? 'events.secessionRow' : 'events.warRow')) + '<small>' + esc(t('events.warSides', { a: w.a.map(nm).join(', '), b: w.b.map(nm).join(', ') })) + '</small>' +
+    '<small class="ev-dead num">' + esc(t('events.deadMonth', { n: fmtDeaths(warDeaths(game, w, 30).n) })) + '</small></span>' +
     '<span class="evleft num">' + esc(t('events.intensity', { n: fmtPct(w.level) })) + '</span></button></li>');
   if (game.pandemic) {
     const ids = Object.keys(game.pandemic.lv);
     rows.push('<li><button class="evrow crisis-row" data-plague="' + (ids[0] || '') + '"><span class="evdot" style="--pc:#c06bd6"></span>' +
-      '<span class="evname">' + esc(t('events.plagueRow')) + '<small>' + esc(t('events.plagueWhere', { n: ids.length })) + '</small></span>' +
+      '<span class="evname">' + esc(t('events.plagueRow')) + '<small>' + esc(t('events.plagueWhere', { n: ids.length })) + '</small>' +
+      '<small class="ev-dead num">' + esc(t('events.deadMonth', { n: fmtDeaths(plagueDeaths(game, 30).n) })) + '</small></span>' +
       '<span class="evleft num"></span></button></li>');
   }
   return rows.join('');
 }
 
+function evDeathsLine(ev) {
+  if (EVENT[ev.eventId].good) return '';
+  const d = eventDeaths(game, ev);
+  return d.n >= 1 ? '<small class="ev-dead num">' + esc(t('events.deadRow', { n: fmtDeaths(d.n) })) + '</small>' : '';
+}
+
 function eventRow(ev) {
   const def = EVENT[ev.eventId];
   return '<li><button class="evrow" data-event="' + ev.uid + '"><span class="evdot" style="--pc:' + def.color + '"></span>' +
-    '<span class="evname">' + esc(tx(def.name)) + '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' + '</span>' +
+    '<span class="evname">' + esc(tx(def.name)) + '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' + evDeathsLine(ev) + '</span>' +
     '<span class="evleft num" data-left="' + ev.uid + '"></span></button></li>';
 }
 
@@ -2889,9 +2900,9 @@ function renderWorldPane() {
 const FEED_WATCH = ['feed.wantsBack', 'feed.unlocked', 'feed.fusionReady', 'feed.tech', 'feed.cult', 'feed.puppet', 'feed.dcReopened'];
 function feedWatch(f) { return f.kind === 'bad' || FEED_WATCH.indexOf(f.key) >= 0; }
 // open events and what became of them, wars, contagion: without the refusals
-const FEED_CRISIS = ['feed.event', 'feed.eventGlobal', 'feed.expired', 'feed.missed', 'feed.resolved', 'feed.resolvedTrust', 'feed.seized', 'feed.seizedTrust',
+const FEED_CRISIS = ['feed.event', 'feed.eventGlobal', 'feed.expired', 'feed.expiredDeaths', 'feed.missed', 'feed.resolved', 'feed.resolvedTrust', 'feed.seized', 'feed.seizedTrust',
   'feed.war', 'feed.warJoin', 'feed.warEnd', 'feed.conquest', 'feed.secession', 'feed.independent', 'feed.pandemic', 'feed.plagueIn', 'feed.plagueOut',
-  'feed.plagueEnd', 'feed.dcClosed', 'feed.idleWarn', 'feed.cult', 'feed.exposed', 'feed.puppetFall', 'feed.disconnected', 'feed.reconnected', 'feed.coalition'];
+  'feed.plagueEnd', 'feed.expiredDeaths', 'feed.dcClosed', 'feed.idleWarn', 'feed.cult', 'feed.exposed', 'feed.puppetFall', 'feed.disconnected', 'feed.reconnected', 'feed.coalition'];
 function feedCrisis(f) { return FEED_CRISIS.indexOf(f.key) >= 0; }
 
 // consecutive lines that say the same thing about the same region become one line with a count

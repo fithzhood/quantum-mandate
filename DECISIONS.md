@@ -152,3 +152,7 @@ Ogni decisione mostra quante persone morirebbero se fallisse, divise in tre fasc
 ## v17: versione visibile in partita (13 dicembre 2026)
 
 La build (`v17`) compare in piccolo accanto all'anno, nella barra in alto, così si capisce se un aggiornamento è arrivato senza tornare al titolo.
+
+## v18: le morti anche fuori dalle carte (13 dicembre 2026)
+
+Il terzo agente non apriva più le carte: il suo script leggeva solo la lista e la cronaca. Ora ogni evento aperto mostra nella lista «circa N morti se scade», guerre e pandemia «circa N morti al mese», e la cronaca di un evento scaduto dice quante persone sono morte (`feed.expiredDeaths`, nel filtro Crisi).
