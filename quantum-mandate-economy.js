@@ -82,6 +82,7 @@ EVENTS.push(
 
 Object.assign(STRINGS.it, {
   'layer.inflation': 'Inflazione',
+  'act.precedentLine': 'Precedente al {p}%: ogni azione costa il {c}% in più e i consigli hanno {a} punti in meno di probabilità.',
   'act.days': '· passano {n} giorni',
   'act.daysOne': '· passa 1 giorno',
   'act.daysShort': '{n} g',
@@ -93,6 +94,7 @@ Object.assign(STRINGS.it, {
 });
 Object.assign(STRINGS.en, {
   'layer.inflation': 'Inflation',
+  'act.precedentLine': 'Precedent at {p}%: every action costs {c}% more and advice is {a} points less likely to be heeded.',
   'act.days': '· {n} days go by',
   'act.daysOne': '· 1 day goes by',
   'act.daysShort': '{n} d',

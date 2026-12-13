@@ -104,6 +104,9 @@ const CONFIG = {
   forgiveTrust: 0.03,
   forgivePrecedent: 0.05,
   precedentDecay: 0.003,
+  // a high precedent also makes advice less heeded and every action dearer
+  precedentAdvice: 0.6,         // advice chance lost per point of precedent
+  precedentCost: 2,             // price ×(1 + this × precedent)
 
   // traits
   trait: {
@@ -2131,6 +2134,7 @@ function actionCost(state, a) {
   if (a.target === 'world') { /* already priced */ }
   else if (!p.special && state.regions[a.target]) c *= 1 + CONFIG.realmCost * (realmOf(state, a.target).length - 1);
   if (p.id === 'datacenter' && a.target !== 'world' && state.regions[a.target] && canReopen(state, a.target)) c *= CONFIG.dcReopen;
+  c *= 1 + CONFIG.precedentCost * (state.precedent || 0);
   return Math.round(c);
 }
 
@@ -2186,7 +2190,7 @@ function successChance(state, id, policyId, mode) {
   const nag = CONFIG.adviceNag * recentRefusals(r, state.day).filter(x => x.mode === 'advice').length;
   if (lm.fixed != null) return clamp(lm.fixed, C.min, C.max);
   return clamp(lm.add + C.adviceBase + C.adviceTrust * v.trust - C.adviceHate * v.hate - p.burden * C.adviceBurden + bonus +
-    cult - nag - CONFIG.warAdvice * war, C.min, C.max);
+    cult - nag - CONFIG.warAdvice * war - CONFIG.precedentAdvice * state.precedent, C.min, C.max);
 }
 
 function forecastBlur(id, scanned) {
@@ -3980,6 +3984,7 @@ function extraLines(s, p, f) {
   if (p.id === 'sanctions') out.push({ cls: '', text: t('act.useSanctions') });
   if (p.id === 'censorship') out.push({ cls: '', text: t('act.useCensor') });
   if (p.id === 'surveil') out.push({ cls: '', text: t('act.useSurveil', { n: fmtPct(1 - C.quietCut) }) });
+  if (game.precedent >= 0.01) out.push({ cls: 'warn', text: t('act.precedentLine', { p: fmtPct(game.precedent), c: fmtPct(C.precedentCost * game.precedent), a: Math.round(C.precedentAdvice * game.precedent * 100) }) });
   if (p.after) out.push({ cls: 'warn', text: t('act.after', { d: p.afterDelay || 0, n: p.afterDuration || 1, list: joinList(deltaList(Object.keys(p.after).reduce((o, k) => { o[k] = p.after[k] * eff; return o; }, {}))) }) });
   if (p.id === 'digital') out.push({ cls: 'good', text: t('act.useDigital', { n: C.digitalCompute.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB') }) });
   if (!world && p.regimeMult && p.regimeMult[regimeOf(game, s.target)] != null && p.regimeMult[regimeOf(game, s.target)] !== 1) {

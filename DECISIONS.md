@@ -268,3 +268,8 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 
 - Prima i danni del calcolo fermo (fiducia e clima che calano dopo 30 giorni, minaccia di chiusura di un data center) partivano solo con il calcolo esattamente al tetto: bastava spendere un punto per azzerare il conto. Ora conta tutto ciò che è entro il 5% dal tetto (CONFIG.idleZone). La barra in alto dice «oltre il 95%: i data center lavorano a vuoto» prima di arrivare al tetto, così l'avviso arriva prima, come chiedeva il bot.
 - Il bot aveva segnalato che con il calcolo pieno le crisi non mettono in pausa: provato 6 volte con e senza calcolo pieno, la pausa scatta sempre. Il tempo lo fa ripartire il suo strumento di prova.
+
+## v28: il precedente pesa su tutto
+
+- Prima il precedente toglieva probabilità solo agli ordini. Ora toglie anche ai consigli (0,6 punti per punto di precedente: al 10% −6, al 30% −18) e rincara ogni azione, data center compresi (prezzo ×(1 + 2 × precedente): al 10% +20%, al 30% +60%). CONFIG.precedentAdvice e precedentCost. Lasciar correre i rifiuti non è più quasi gratis, come aveva notato il bot ("il precedente cala da solo in poche settimane").
+- Il pannello delle azioni mostra una riga con il precedente e quanto costa in quel momento; il testo di "lascia correre" e la spiegazione nel pannello Mondo lo dicono.
