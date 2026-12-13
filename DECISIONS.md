@@ -273,3 +273,12 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 
 - Prima il precedente toglieva probabilità solo agli ordini. Ora toglie anche ai consigli (0,6 punti per punto di precedente: al 10% −6, al 30% −18) e rincara ogni azione, data center compresi (prezzo ×(1 + 2 × precedente): al 10% +20%, al 30% +60%). CONFIG.precedentAdvice e precedentCost. Lasciar correre i rifiuti non è più quasi gratis, come aveva notato il bot ("il precedente cala da solo in poche settimane").
 - Il pannello delle azioni mostra una riga con il precedente e quanto costa in quel momento; il testo di "lascia correre" e la spiegazione nel pannello Mondo lo dicono.
+
+## v29: tenere un data center minacciato costa sempre qualcosa
+
+- Prima "Metti i server al lavoro" (100 di calcolo) chiudeva la minaccia e dava pure salute e felicità alla regione: la punizione per il calcolo fermo diventava un premio. Ora ci sono quattro sfoghi, tutti chiudono la minaccia e azzerano il conto del calcolo fermo, nessuno è gratis (CONFIG.dcOutlets):
+  - Sorveglianza a tappeto, 100: nella regione paura +12, odio +5, fiducia −3.
+  - Propaganda su misura, 120: paura +3, odio −2, ma sospetto mondiale +10.
+  - Speculazione in borsa, 100: inflazione +10, felicità −3.
+  - Regala calcolo al governo, 150: fiducia +2 lì, ma precedente +8 (il mondo impara che minacciarti funziona) e fiducia −1 in tutte le altre regioni.
+- Le altre strade restano: rispondere con una politica, o lasciare che chiudano il data center.

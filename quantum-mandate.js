@@ -144,7 +144,16 @@ const CONFIG = {
   dcReopen: 0.5,               // reopening a closed data centre: half the cost, no fear
   // before closing one, the government gives notice (event dcThreat): put the servers to work for it,
   // or answer with a suggested policy, and the idle count starts over
-  dcServeCost: 100, dcServe: { health: 0.03, happiness: 0.02 }, dcServeIdle: 0.3,
+  dcServeIdle: 0.3,
+  // Ways to burn idle compute and keep a threatened data centre: none is free.
+  // here: changes in the region; susp: suspicion; precedent: the world learns you can be pressed;
+  // world: changes in every other connected region.
+  dcOutlets: {
+    surveil: { cost: 100, here: { fear: 0.12, hate: 0.05, trust: -0.03 } },
+    propaganda: { cost: 120, here: { hate: -0.02, fear: 0.03 }, susp: 0.1 },
+    markets: { cost: 100, here: { inflation: 0.1, happiness: -0.03 } },
+    gift: { cost: 150, here: { trust: 0.02 }, precedent: 0.08, world: { trust: -0.01 } }
+  },
   // disconnection and reconnection come as notices with 30 days to answer
   discStay: 0.9,               // at the deadline the region leaves if hate is still above disconnectAt x this
   discCalm: 0.06,              // answering the notice lowers hate this much
@@ -457,13 +466,17 @@ function busiestDataCenter(state) {
 }
 
 // Answering the notice: the servers work for the region for a while, the threat is withdrawn.
-function serveRegion(state, uid) {
+function serveRegion(state, uid, kind) {
   const ev = state.events.find(x => x.uid === uid && x.eventId === 'dcThreat');
-  if (!ev || !state.regions[ev.regionId].connected || !spendCompute(state, CONFIG.dcServeCost)) return false;
-  applyDeltas(state, ev.regionId, CONFIG.dcServe, 1, true);
+  const o = CONFIG.dcOutlets[kind];
+  if (!o || !ev || !state.regions[ev.regionId].connected || !spendCompute(state, o.cost)) return false;
+  applyDeltas(state, ev.regionId, o.here, 1, true);
+  if (o.susp) state.suspicion = clamp01(state.suspicion + o.susp);
+  if (o.precedent) state.precedent = clamp01(state.precedent + o.precedent);
+  if (o.world) REGION_IDS.forEach(id => { if (id !== ev.regionId && state.regions[id].connected) applyDeltas(state, id, o.world, 1, false); });
   state.idle = CONFIG.idleClose * CONFIG.dcServeIdle;
   state.events = state.events.filter(x => x.uid !== uid);
-  log(state, 'feed.dcServed', { region: ev.regionId, c: CONFIG.dcServeCost }, 'good');
+  log(state, 'feed.dcOutlet.' + kind, { region: ev.regionId, c: o.cost }, 'warn');
   emit(state, { type: 'resolved', uid: uid, regionId: ev.regionId });
   return true;
 }
@@ -4491,7 +4504,16 @@ function renderCard() {
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
     if (ev && def.id === 'dcThreat') {
       lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.dcThreatIf', { region: tx(REGION[ev.regionId].name), n: dcCapEach(game), a: computeCap(game), b: computeCap(game) - dcCapEach(game), r: CONFIG.dcRegen.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB') })) + '</p>');
-      lines.push('<p class="small">' + esc(t('card.dcThreatHow', { c: CONFIG.dcServeCost, h: deltaList(CONFIG.dcServe).join(', ') })) + '</p>');
+      lines.push('<p class="small">' + esc(t('card.dcOutletsHead')) + '</p><ul class="outlets">' + Object.keys(CONFIG.dcOutlets).map(k => {
+        const o = CONFIG.dcOutlets[k];
+        const fx = [tx(REGION[ev.regionId].name) + ': ' + joinList(deltaList(o.here))];
+        if (o.susp) fx.push(t('card.outSusp', { n: fmtPct(o.susp) }));
+        if (o.precedent) fx.push(t('card.outPrecedent', { n: fmtPct(o.precedent) }));
+        if (o.world) fx.push(t('card.outWorld', { list: joinList(deltaList(o.world)) }));
+        const off = game.compute < o.cost || !game.regions[ev.regionId].connected;
+        return '<li><button class="btn small-btn" data-serve="' + k + '"' + (off ? ' disabled' : '') + '>' + esc(t('card.out.' + k)) + ' <span class="num">' + o.cost + '</span></button>' +
+          '<span class="small">' + esc(t('card.outDesc.' + k)) + ' ' + esc(joinList(fx)) + '.</span></li>';
+      }).join('') + '</ul>');
     } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
     if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), 'deaths.ifExpires'));
     if (ev && def.id === 'epidemic' && !game.pandemic) lines.push('<p class="small warn">' + esc(t('events.mayPandemic', { n: fmtPct(CONFIG.pandFromEpidemic) })) + '</p>');
@@ -4511,7 +4533,7 @@ function renderCard() {
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
       (ev && def.id === 'reconnectAsk' ? '<button class="btn primary" data-accept-back>' + esc(t('card.acceptBack')) + '</button>' : '') +
       (ev && !contest && def.id !== 'reconnectAsk' ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') +
-      (ev && def.id === 'dcThreat' ? '<button class="btn primary" data-serve' + (game.compute < CONFIG.dcServeCost || !game.regions[ev.regionId].connected ? ' disabled' : '') + '>' + esc(t('card.dcServe', { c: CONFIG.dcServeCost })) + '</button>' : '') +
+
       (contest && ev.backed == null && !ev.handsOff ? '<button class="btn primary" data-handsoff>' + esc(t('card.handsOff')) + '</button>' : '') + '</div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
     hydrateArt(body);
@@ -4722,7 +4744,7 @@ function onClick(e) {
     return;
   }
   if (d.serve !== undefined && ui.card && !el.disabled) {
-    if (serveRegion(game, ui.card.uid)) { toast(feedText(game.feed[0])); hideCard(); renderTick(); renderTop(); }
+    if (serveRegion(game, ui.card.uid, d.serve)) { toast(feedText(game.feed[0])); hideCard(); renderTick(); renderTop(); }
     return;
   }
   if (d.handsoff !== undefined && ui.card) {
