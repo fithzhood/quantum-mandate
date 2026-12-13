@@ -4053,8 +4053,17 @@ function renderTick() {
 }
 
 // ------------------------------------------------------------ selection
+function cardRegion() {
+  if (!ui.card) return null;
+  const ev = ui.card.uid ? game.events.find(x => x.uid === ui.card.uid) : null;
+  const rid = ev ? ev.regionId : ui.card.regionId;
+  return rid ? ownerOf(game, rid) : null;
+}
 function selectRegion(id) {
   ui.selected = id ? ownerOf(game, id) : id;
+  // a card about another region would answer for that region, not this one: put it away (the event stays in the list)
+  const cr = cardRegion();
+  if (cr && ui.selected && cr !== ui.selected && STICKY_CARDS.indexOf(ui.card.eventId) < 0) hideCard();
   if (ui.tab !== 'region') ui.tab = 'region';
   renderMap();
   renderTabs();
@@ -4242,7 +4251,8 @@ function renderSheet() {
     '<header class="sheet-head"><div><span class="eyebrow-small">' + esc(t('act.target')) + '</span><h2>' + esc(targetName) +
     (puppet ? ' <span class="tag puppet-tag">' + esc(t('act.puppetTag')) + '</span>' : '') +
     (!isWorld && warOf(game, s.target) ? ' <span class="tag">' + esc(t('act.warTag')) + '</span>' : '') + '</h2>' +
-    (targetSub ? '<span class="meta">' + esc(targetSub) + '</span>' : '') + sheetStance(s.target) + '</div>' +
+    (targetSub ? '<span class="meta">' + esc(targetSub) + '</span>' : '') +
+    (s.answers && EVENT[s.answers] ? '<span class="meta answers">' + esc(t('act.answers', { event: tx(EVENT[s.answers].name) })) + '</span>' : '') + sheetStance(s.target) + '</div>' +
     '<button class="icon-btn" data-close aria-label="' + esc(t('aria.close')) + '">' + ICONS.close + '</button></header>' +
     '<div class="sheet-scroll"><div class="sheet-cols"><div class="col">' +
     '<h3>' + esc(t('act.policy')) + '</h3><div class="policies" role="radiogroup">' + plain.map(q => policyButton(s, q)).join('') + '</div>' +
@@ -4723,7 +4733,7 @@ function renderCard() {
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
       (ev && def.id === 'reconnectAsk' ? '<button class="btn primary" data-accept-back>' + esc(t('card.acceptBack')) + '</button>' : '') +
-      (ev && !contest && def.id !== 'reconnectAsk' ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') +
+      (ev && !contest && def.id !== 'reconnectAsk' ? '<button class="btn primary" data-card-respond>' + esc(def.id === 'cession' ? t('card.take') : t('events.respondIn', { region: tx(REGION[ownerOf(game, ev.regionId)].name) })) + '</button>' : '') +
 
       (contest && ev.backed == null && !ev.handsOff ? '<button class="btn primary" data-handsoff>' + esc(t('card.handsOff')) + '</button>' : '') + '</div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
@@ -4968,6 +4978,7 @@ function onClick(e) {
       if (!ev && c.eventId === 'dcClosed') { openSheet(o, 'datacenter', game.regions[o].puppet ? 'puppet' : 'order'); return; }
       const pid = ev ? EVENT[ev.eventId].suggested.find(x => policyAvailable(game, o, POLICY[x])) || 'peace' : c.eventId === 'pandemic' ? 'health' : 'peace';
       openSheet(o, pid, game.regions[o].puppet ? 'puppet' : 'advice');
+      if (ev && ui.sheet) { ui.sheet.answers = ev.eventId; renderSheet(); }
     }
     return;
   }

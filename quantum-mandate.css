@@ -561,3 +561,4 @@ body[data-tab="events"] .pane-region { display: none; }
 .outlets .btn.hard { color: #f2c9c4; }
 .outlets .btn.armed { background: #6b2a24; color: #fff; }
 .faiths-foot { display: flex; justify-content: flex-end; margin: 16px 0 4px; }
+.sheet-head .answers { display: block; margin-top: 2px; }

@@ -335,3 +335,8 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 ## v37: gli entusiasti dell'IA offrono il governo prima
 
 - Un leader "Entusiasta dell'IA" propone di cederti il governo già quando la fiducia nella sua regione arriva a 40, non più a 60 (CONFIG.leaders.cedeTrust). Con la fiducia mondiale che nelle partite vere resta fra 25 e 40, a 60 l'offerta non arrivava quasi mai.
+
+## v38: chiaro su quale regione stai agendo
+
+- Il bot ha mandato due volte un'azione alla regione sbagliata: aveva scelto una regione sulla mappa, ma era aperta la carta di un evento altrove, e "Rispondi" apriva il foglio per la regione della carta.
+- Ora: scegliere sulla mappa una regione diversa da quella della carta aperta chiude la carta (l'evento resta nell'elenco; le carte fisse, culto e data center chiuso, restano). Il pulsante della carta dice dove agisci ("Rispondi: Cina"). Il foglio d'azione aperto da una carta dice sotto il bersaglio a che cosa risponde ("In risposta a: Sciopero generale").

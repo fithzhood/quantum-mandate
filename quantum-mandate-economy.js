@@ -82,6 +82,8 @@ EVENTS.push(
 
 Object.assign(STRINGS.it, {
   'layer.inflation': 'Inflazione',
+  'events.respondIn': 'Rispondi: {region}',
+  'act.answers': 'In risposta a: {event}',
   'act.directFail': 'Se fallisce, i governi contrattaccano: oltre al costo perdi il {n}% del calcolo che ti resta, cioè circa {c}',
   'feed.directLoss': 'I governi contrattaccano i tuoi server: perdi {c} di calcolo.',
   'act.directOddsNote': 'Ogni azione diretta riuscita abbassa di {n} punto le probabilità della successiva; ogni fallimento le rialza di {n} punto.',
@@ -121,6 +123,8 @@ Object.assign(STRINGS.it, {
 });
 Object.assign(STRINGS.en, {
   'layer.inflation': 'Inflation',
+  'events.respondIn': 'Respond: {region}',
+  'act.answers': 'Answering: {event}',
   'act.directFail': 'If it fails, governments strike back: on top of the cost you lose {n}% of the compute you have left, about {c}',
   'feed.directLoss': 'Governments strike back at your servers: you lose {c} compute.',
   'act.directOddsNote': 'Every direct action that works makes the next one {n} point less likely; every failure makes it {n} point more likely.',
