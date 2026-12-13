@@ -219,3 +219,7 @@ Richiesta di Luca: ogni regione ha un capo con un carattere, che cambia nel temp
   - Il dilemma aveva due volte «Lascia correre»: ora i titoli sono «Se punisci» e «Se lasci correre».
   - La cronaca ripeteva la serie di rifiuti a ogni rifiuto: ora la registra una volta per serie, e la mappa tiene il conteggio.
   - Guerre e culto persi al ricaricamento: non si riproduce.
+
+## v21: rielezioni dopo un ricaricamento (13 dicembre 2026)
+
+Il quarto agente ha visto le elezioni ripartire il giorno dopo una rielezione. Dopo un ricaricamento il candidato in carica sulla carta è una copia del capo, e il nuovo mandato andava alla copia: ora va al capo in carica. Nella scheda la riga del capo dice «Qui comanda la presidente X, populista», con articolo e minuscole.

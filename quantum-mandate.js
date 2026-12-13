@@ -1218,9 +1218,10 @@ function resolveSuccession(state, ev) {
   state.events = state.events.filter(x => x.uid !== ev.uid);
   emit(state, { type: 'resolved', uid: ev.uid });
   if (r.leader && L.uid === r.leader.uid) {
-    L.terms += 1;
-    setTerm(state, L);
-    log(state, 'feed.reelected', { region: ev.regionId, leader: leaderRef(L) }, 'info');
+    // after a reload the candidate is a copy: the new term goes to the one in office
+    r.leader.terms += 1;
+    setTerm(state, r.leader);
+    log(state, 'feed.reelected', { region: ev.regionId, leader: leaderRef(r.leader) }, 'info');
     return;
   }
   if (r.aiRule) { r.aiRule = false; }
@@ -3640,7 +3641,7 @@ function extraLines(s, p, f) {
   if (p.id === 'rigged') out.push({ cls: '', text: t('act.useRigged') });
   const SL = world ? null : game.regions[s.target].leader;
   if (p.id === 'accident' && SL) out.push({ cls: 'warn', text: t('act.useAccident', { Leader: leaderLabel(leaderRef(SL), true, true), n: fmtPct(C.leaders.accidentWorld + C.exposeWorldTrust), m: fmtPct(C.leaders.accidentHate + C.exposeHate) }) });
-  if (SL && !SL.puppet && (s.mode === 'advice' || s.mode === 'order') && !p.special) out.push({ cls: '', text: t('act.leaderLine', { who: leaderLabel(leaderRef(SL), false, true), pers: persName(SL.pers, SL.g), fx: leaderFx(SL).slice(0, 2).join(' ') }) });
+  if (SL && !SL.puppet && (s.mode === 'advice' || s.mode === 'order') && !p.special) out.push({ cls: '', text: t('act.leaderLine', { who: leaderLabel(leaderRef(SL), true), pers: lang === 'it' ? persName(SL.pers, SL.g).toLowerCase() : persName(SL.pers, SL.g), fx: leaderFx(SL).slice(0, 2).join(' ') }) });
   if (p.id === 'invade' && !world) {
     const att = puppetAttacker(game, s.target);
     if (att) out.push({ cls: 'warn', text: t('act.invadeBy', { region: tx(REGION[att].name) }) });
