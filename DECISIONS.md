@@ -298,3 +298,4 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
   - Screditare i predicatori ostili, 50 · 2 g, nascosta: guide +5, sospetto +5; nel 20% dei casi si scopre: guide −12, fiducia −5 e odio +3 fra i fedeli, sospetto +10.
   - Limita il culto, 40 · 2 g, dura: guide −10, pace +4, ma paura +8 e odio +4 fra i fedeli.
 - Il sistema già esistente fa il resto: sotto 40 le guide spingono i fedeli all'odio, sopra 50 alla fiducia, quindi alzare una fede ostile è un investimento che rende nel tempo.
+- Le grandi imprese restano a prezzo fisso anche con il precedente alto (scelta di Luca, 13/12/2026): il precedente rincara le azioni e le iniziative verso le fedi, non le imprese mondiali.
