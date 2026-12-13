@@ -669,6 +669,7 @@ function trustStep(state, cause, fn) {
 }
 function tickDay(state) {
   if (state.ended) return state;
+  FAITH_LIVE = state.faithOver || null;
   trustStep(state, 'policies', applyActiveEffects);
   driftIndicators(state);
   trustStep(state, 'structures', applyStructures);
@@ -684,6 +685,7 @@ function tickDay(state) {
   if (state.ended) return state;
   trustStep(state, 'events', updateEvents);
   trustStep(state, 'crises', updateTerror);
+  trustStep(state, 'crises', govDaily);
   updateVentures(state);
   rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
@@ -1123,7 +1125,9 @@ function bumpWorld(state, deltas, except) {
 }
 
 // =================================================================== faiths and the cult
-function faithOf(id) { return FAITH[id] || {}; }
+// a state religion changed by the AI as a government (quantum-mandate-governor.js) overrides the map
+let FAITH_LIVE = null;
+function faithOf(id) { return (FAITH_LIVE && FAITH_LIVE[id]) || FAITH[id] || {}; }
 function realmFaith(state, o) {
   const out = {};
   let pop = 0;
@@ -1586,6 +1590,7 @@ function giveBack(state, o) {
   if (!ev) return false;
   REGION_IDS.forEach(q => { if (ownerOf(state, q) !== o) state.regions[q].fear = clamp01(state.regions[q].fear - CONFIG.dcWorldFear); });
   bumpRealm(state, o, { trust: CONFIG.leaders.giveBackTrust }, false);
+  realmOf(state, o).forEach(id => { const x = state.regions[id]; if (x.grief) x.grief *= 1 - GOV_CONFIG.giveBackGrief; });
   state.stats.givenBack = (state.stats.givenBack || 0) + 1;
   log(state, 'feed.giveBack', { region: o }, 'good');
   return true;
@@ -1974,7 +1979,7 @@ function startWar(state, a, b, kind) {
 // a war started by a crisis left to run: the realm against its most restless neighbour
 function warFrom(state, o) {
   if (warOf(state, o)) return;
-  const cands = realmNeighbors(state, o).filter(q => !warOf(state, q));
+  const cands = realmNeighbors(state, o).filter(q => !warOf(state, q) && !pacted(state, o, q));
   if (!cands.length) return;
   let total = 0;
   const ws = cands.map(q => { const w = 1.2 - realmAvg(state, q, false).peace; total += w; return w; });
@@ -1989,7 +1994,7 @@ function spontaneousWar(state) {
   owners(state).forEach(o => {
     if (warOf(state, o)) return;
     realmNeighbors(state, o).forEach(q => {
-      if (q < o || warOf(state, q)) return;
+      if (q < o || warOf(state, q) || pacted(state, o, q)) return;
       const A = realmAvg(state, o, false), B = realmAvg(state, q, false);
       const cut = [o, q].reduce((m, x) => { const L = state.regions[x].leader; return m * (L && PERS[L.pers].warCut ? PERS[L.pers].warCut : 1); }, 1);
       const w = (1.2 - A.peace) * (1.2 - B.peace) * (0.2 + (A.hate + B.hate) / 2) * cut;
@@ -3261,6 +3266,8 @@ function feedText(entry) {
     if (v.to && REGIMES[v.to]) v.to = regimeLower(v.to);
     if (v.by) v.by = t('regime.by.' + v.by);
     if (v.region) v.region = tx(REGION[v.region].name);
+    if (v.target && REGION[v.target]) v.target = tx(REGION[v.target].name);
+    if (v.faith === 'secular') v.faith = t('gov.secular').toLowerCase();
     if (v.policy) v.policy = tx(POLICY[v.policy].name);
     if (v.venture) v.name = tx(VENTURE[v.venture].name);
     if (v.dday != null) v.d = fmtDate(v.dday);
@@ -3799,7 +3806,7 @@ function renderRegionPane() {
   const evs = game.events.filter(ev => lands.indexOf(ev.regionId) >= 0);
   const dcs = realmDataCenters(game, id);
   const L0 = r.leader, sc0 = openSuccession(game, id);
-  const key = [lang, id, takeoverWhy(game, id), ui.preventArm, game.compute >= preventCost(game, id), JSON.stringify(realmOf(game, id).map(x => game.regions[x].prevent || 0)), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const key = [lang, id, r.aiRule ? govKey(game, id) : '', takeoverWhy(game, id), ui.preventArm, game.compute >= preventCost(game, id), JSON.stringify(realmOf(game, id).map(x => game.regions[x].prevent || 0)), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     const shares = realmFaith(game, id);
@@ -3819,7 +3826,7 @@ function renderRegionPane() {
       (takeoverReady(game, id) ? '<p class="small good">' + esc(t('region.takeoverReady.' + takeoverWhy(game, id))) + '</p>' : '') +
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
-      structSection(r) + preventSection(game, id) +
+      govSection(game, id) + structSection(r) + preventSection(game, id) +
       '<h3>' + esc(t('region.stance')) + '</h3><ul class="traits">' + d.traits.map(tr =>
         '<li><strong>' + esc(tx(TRAITS[tr].name)) + '</strong> ' + esc(tx(TRAITS[tr].desc)) + '</li>').join('') + '</ul>' +
       '<p class="small">' + esc(faithSum >= 0.2 ? t('region.faiths', { list: faithList(shares) }) : t('region.secular')) + '</p>' +
@@ -5267,6 +5274,19 @@ function onClick(e) {
   if (d.choose && ui.card && ui.card.uid && !el.disabled) {
     const res = chooseOption(game, ui.card.uid, d.choose);
     if (res) { const f = game.feed.find(x => x.key === 'feed.gambleLost' || x.key === 'feed.gambleWon') || game.feed.find(x => x.key === 'feed.chose'); if (f) toast(feedText(f), res === 'lost' ? 'bad' : ''); hideCard(); renderTick(); renderTop(); }
+    return;
+  }
+  if (d.gov && !el.disabled) { ui.gov = { o: ui.selected, act: d.gov, target: null, faith: null }; ui.sheet = null; openModal('gov'); renderGov(); return; }
+  if (d.govTarget && ui.gov) { ui.gov.target = d.govTarget; renderGov(); return; }
+  if (d.govFaith && ui.gov) { ui.gov.faith = d.govFaith; renderGov(); return; }
+  if (d.govOk !== undefined && ui.gov && !el.disabled) {
+    const g = ui.gov;
+    if (govAct(game, g.o, g.act, g.target, g.faith)) {
+      closeModal(); ui.gov = null;
+      spendDays(game, GOV_CONFIG.days);
+      const f = game.feed.find(x => /^feed\.gov/.test(x.key)); if (f) toast(feedText(f), f.kind);
+      ui.keys.region = null; renderTick(); drainFx();
+    }
     return;
   }
   if (d.giveback) { if (giveBack(game, d.giveback)) { toast(feedText(game.feed[0])); ui.keys.region = null; renderTick(); } return; }

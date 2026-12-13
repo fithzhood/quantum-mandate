@@ -573,3 +573,7 @@ body[data-tab="events"] .pane-region { display: none; }
 .escalate { margin: 10px 0 4px; }
 .escalate .btn.on { background: var(--accent, #4fc3dc); color: #0c141a; }
 .sheet-foot .expiring { margin: 6px 0 0; }
+
+/* the governor's desk */
+.gov-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.sheet.gov .sheet-scroll { padding-bottom: 8px; }
