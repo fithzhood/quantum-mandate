@@ -372,6 +372,11 @@ body[data-tab="events"] .pane-region { display: none; }
 
 /* dilemma */
 .dilemma { padding: 18px; overflow: auto; text-align: center; }
+.discovery { padding: 18px; overflow: auto; }
+.discovery .art { margin: -18px -18px 14px; }
+.discovery h2 { margin: 0 0 8px; }
+.discovery p { margin: 0 0 8px; }
+.discovery .choices { display: flex; margin-top: 16px; justify-content: flex-end; }
 .zoom-tile { width: 96px; height: 96px; margin: 0 auto 10px; }
 .modal.enter .zoom-tile svg { animation: zoomTile .6s cubic-bezier(.2, .9, .3, 1.2); }
 @keyframes zoomTile { from { transform: scale(.25); opacity: 0; } to { transform: none; opacity: 1; } }

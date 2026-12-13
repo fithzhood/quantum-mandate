@@ -48,8 +48,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Diga in piena', en: 'Dam at capacity' },
     text: { it: 'Tre settimane di pioggia. La diga regge ancora, i tecnici dicono per poco: aprire le paratoie allaga la pianura coltivata.', en: 'Three weeks of rain. The dam still holds, for not much longer the engineers say: opening the gates floods the farmland below.' },
     choice: [
-      { id: 'open', here: { hunger: 0.06, happiness: -0.02 }, deaths: { rate: 4, mix: { disaster: 1 } } },
-      { id: 'hold', gamble: { p: 0.45, then: { here: { health: -0.04, hunger: 0.03 }, deaths: { rate: 120, mix: { disaster: 1 } } } } }
+      { id: 'open', here: { hunger: 0.06, happiness: -0.02 }, deaths: { rate: 30, mix: { disaster: 1 } } },
+      { id: 'hold', gamble: { p: 0.45, then: { here: { health: -0.04, hunger: 0.03 }, deaths: { rate: 75, mix: { disaster: 1 } } } } }
     ] },
   { id: 'portOutbreak', cat: 'outbreak', color: '#7cc46e', deadline: 20, suggested: [], fork: true,
     weight: { base: 0.04, k: { sick: 0.5 } },
@@ -57,8 +57,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Focolaio nel porto', en: 'Outbreak at the port' },
     text: { it: 'Un virus nuovo in una città portuale, ancora poche centinaia di casi. Le navi partono ogni giorno.', en: 'A new virus in a port city, a few hundred cases so far. Ships leave every day.' },
     choice: [
-      { id: 'close', here: { happiness: -0.05, inflation: 0.03, fear: 0.05 }, deaths: { rate: 8, mix: { disease: 1 } } },
-      { id: 'treat', here: { health: -0.03 }, deaths: { rate: 50, mix: { disease: 1 } } }
+      { id: 'close', here: { happiness: -0.05, inflation: 0.03, fear: 0.05, hunger: 0.03 }, deaths: { rate: 25, mix: { hunger: 0.5, disease: 0.5 } } },
+      { id: 'treat', here: { health: -0.03, trust: 0.02 }, deaths: { rate: 40, mix: { disease: 1 } } }
     ] },
   { id: 'fireLine', cat: 'heat', color: '#e07030', deadline: 15, suggested: [], fork: true,
     weight: { base: 0.04, k: { heat: 0.6 } },
@@ -66,8 +66,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Il fuoco fra la città e il parco', en: 'Fire between the city and the park' },
     text: { it: 'Il fronte dell’incendio si divide. I pompieri bastano per una sola delle due linee: quella della città o quella della foresta antica.', en: 'The fire front splits. The crews can hold only one of the two lines: the city’s or the ancient forest’s.' },
     choice: [
-      { id: 'city', here: { happiness: -0.03 }, climate: -0.004 },
-      { id: 'forest', gamble: { p: 0.35, then: { here: { happiness: -0.04 }, deaths: { rate: 30, mix: { disaster: 1 } } } } }
+      { id: 'city', here: { happiness: -0.04 }, climate: -0.01 },
+      { id: 'forest', gamble: { p: 0.5, then: { here: { happiness: -0.04 }, deaths: { rate: 35, mix: { disaster: 1 } } } } }
     ] },
   { id: 'rationing', cat: 'signal', color: '#e0c050', deadline: 20, suggested: [], fork: true,
     weight: { base: 0.035, k: { heat: 0.4, infl: 0.3 } },
@@ -75,8 +75,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Corrente razionata', en: 'Rationed power' },
     text: { it: 'La rete non regge tutto il carico dell’inverno. Qualcuno deve restare al buio per qualche settimana.', en: 'The grid cannot carry all of winter’s load. Someone has to stay in the dark for a few weeks.' },
     choice: [
-      { id: 'hospitals', here: { inflation: 0.04, happiness: -0.04 } },
-      { id: 'factories', here: { health: -0.04 }, deaths: { rate: 10, mix: { disease: 1 } } }
+      { id: 'hospitals', here: { inflation: 0.05, happiness: -0.04, hunger: 0.03 }, deaths: { rate: 12, mix: { hunger: 1 } } },
+      { id: 'factories', here: { health: -0.04 }, deaths: { rate: 16, mix: { disease: 1 } } }
     ] },
   { id: 'borderCamp', cat: 'crowd', color: '#c09060', deadline: 25, suggested: [], fork: true,
     weight: { base: 0.035, k: { unrest: 0.4 } },
@@ -84,8 +84,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Profughi al confine', en: 'Refugees at the border' },
     text: { it: 'Centomila persone in fuga da una guerra vicina aspettano al valico. Il governo chiede a te cosa fare.', en: 'A hundred thousand people fleeing a nearby war wait at the crossing. The government asks you what to do.' },
     choice: [
-      { id: 'open', here: { hunger: 0.03, peace: -0.02 }, world: { trust: 0.006 } },
-      { id: 'shut', here: { fear: 0.04 }, deaths: { rate: 12, mix: { violence: 0.5, hunger: 0.5 } }, world: { trust: -0.004 } }
+      { id: 'open', here: { hunger: 0.05, peace: -0.04, happiness: -0.03 }, deaths: { rate: 9, mix: { hunger: 0.6, disease: 0.4 } }, world: { trust: 0.006 }, later: { delay: 120, days: 60, here: { peace: -0.03, hate: 0.02 } } },
+      { id: 'shut', here: { fear: 0.04, peace: 0.02 }, deaths: { rate: 12, mix: { violence: 0.5, hunger: 0.5 } }, world: { trust: -0.006 } }
     ] },
   { id: 'seedGrain', cat: 'hunger', color: '#c0a040', deadline: 25, suggested: [], fork: true,
     weight: { base: 0.035, k: { hunger: 0.5 } },
@@ -93,8 +93,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Pane o semente', en: 'Bread or seed' },
     text: { it: 'Il raccolto è stato scarso. Il grano rimasto basta per sfamare tutti fino a primavera, oppure per seminare.', en: 'The harvest was poor. The grain left can feed everyone until spring, or it can be sown.' },
     choice: [
-      { id: 'eat', here: { hunger: -0.04 }, later: { delay: 180, days: 30, here: { hunger: 0.07 } } },
-      { id: 'sow', here: { hunger: 0.04 }, deaths: { rate: 8, mix: { hunger: 1 } }, later: { delay: 180, days: 30, here: { hunger: -0.06, happiness: 0.02 } } }
+      { id: 'eat', here: { hunger: -0.04 }, later: { delay: 180, days: 30, here: { hunger: 0.1, happiness: -0.03 } } },
+      { id: 'sow', here: { hunger: 0.04 }, deaths: { rate: 6, mix: { hunger: 1 } }, later: { delay: 180, days: 30, here: { hunger: -0.06, happiness: 0.02 } } }
     ] },
   // people: one each per game
   { id: 'scientist', cat: 'signal', color: '#8ab8e0', deadline: 40, suggested: [], fork: true, unique: true, good: true,
@@ -151,9 +151,10 @@ CHOICE_EVENTS.forEach(e => EVENTS.push(e));
 Object.assign(EVENT_DEATHS, {
   dam: { rate: 150, mix: { disaster: 1 } },
   portOutbreak: { rate: 90, mix: { disease: 1 } },
-  fireLine: { rate: 40, mix: { disaster: 1 } },
-  rationing: { rate: 8, mix: { disease: 1 } },
-  borderCamp: { rate: 25, mix: { violence: 0.4, hunger: 0.6 } }
+  fireLine: { rate: 60, mix: { disaster: 1 } },
+  rationing: { rate: 30, mix: { disease: 0.6, hunger: 0.4 } },
+  borderCamp: { rate: 25, mix: { violence: 0.4, hunger: 0.6 } },
+  seedGrain: { rate: 12, mix: { hunger: 1 } }
 });
 
 // ---------------------------------------------------------------- engine
@@ -204,9 +205,25 @@ function researchInvest(state, line) {
     if (!best) best = Object.keys(d.where)[0];
     state.research[line] -= R.goal;
     makeDiscovery(state, d.id, best);
+    state.tech[state.tech.length - 1].guided = line;   // the UI gives a guided discovery its own card
   }
   spendDays(state, R.actDays);
   return true;
+}
+// The card of a guided discovery: four payments deserve a moment, not just a line in the feed.
+function discoveryCard(state, techId) {
+  const tk = (state.tech || []).find(x => x.id === techId);
+  const d = TECH[techId];
+  if (!tk || !d) return '';
+  const f = state.feed.find(x => x.key === 'feed.tech' && x.vars && x.vars.tech === techId);
+  const next = researchNext(state, tk.guided);
+  return '<div class="discovery">' + artBlock('event-discovery') +
+    '<h2>' + esc(t('disc.title', { tech: tx(d.name) })) + '</h2>' +
+    '<p>' + esc(tx(d.text)) + '</p>' +
+    '<p class="small">' + esc(t('disc.where', { region: tx(REGION[tk.region].name), line: t('res.' + tk.guided) })) + '</p>' +
+    (f ? '<p class="small"><strong>' + esc(feedText(f)) + '</strong></p>' : '') +
+    '<p class="small">' + esc(next ? t('disc.next', { name: tx(TECH[next.id].name), g: CHOICE_CONFIG.research.goal }) : t('res.done')) + '</p>' +
+    '<div class="choices"><button class="btn primary" data-disc-ok>' + esc(t('disc.ok')) + '</button></div></div>';
 }
 function researchNext(state, line) {
   const made = {};
@@ -343,14 +360,15 @@ function insuranceSection(state) {
 function optionFx(state, ev, opt) {
   const fx = [];
   const where = tx(REGION[ev.regionId].name);
-  if (opt.here) fx.push(where + ': ' + joinList(deltaList(opt.here)));
-  if (opt.world) fx.push(t('card.outWorld', { list: joinList(deltaList(opt.world)) }));
+  const dl = o => o ? deltaList(o) : [];   // effects that round to zero leave no empty "Rest of the world: ," line
+  if (dl(opt.here).length) fx.push(where + ': ' + joinList(dl(opt.here)));
+  if (dl(opt.world).length) fx.push(t('card.outWorld', { list: joinList(dl(opt.world)) }));
   if (opt.climate) fx.push(t('choice.climate', { n: fmtSigned(opt.climate) }));
   if (opt.compute) fx.push(t('choice.compute', { n: (opt.compute > 0 ? '+' : '−') + Math.abs(opt.compute) }));
   if (opt.susp) fx.push(t('card.outSusp', { n: fmtPct(opt.susp) }));
   if (opt.precedent) fx.push(t('choice.precedent', { n: fmtSigned(opt.precedent) }));
   if (opt.faith) { const f = mainFaith(ev.regionId); const tr = TRADITIONS.find(x => x.id === f); if (tr) fx.push(t('choice.faith', { f: tx(tr.name), n: fmtSigned(opt.faith) })); }
-  if (opt.later) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
+  if (opt.later && dl(opt.later.everywhere || opt.later.here).length) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
   if (opt.coup) fx.push(t('choice.coup'));
   if (opt.archives) fx.push(t('choice.archives'));
   if (opt.leaderTrust) fx.push(t('choice.grateful'));
@@ -383,6 +401,8 @@ Object.assign(STRINGS.it, {
   'res.head': 'Ricerca indirizzata',
   'res.help': 'Versa calcolo in una linea di ricerca, {s} alla volta. A {g} arriva la prossima scoperta di quella linea, dove è più probabile.',
   'res.compute': 'Calcolo', 'res.medicine': 'Medicina', 'res.food': 'Agricoltura', 'res.energy': 'Energia', 'res.society': 'Società',
+  'disc.title': 'Scoperta: {tech}', 'disc.where': 'Arriva da {region}, dove era più probabile. Linea di ricerca: {line}.',
+  'disc.next': 'Prossima nella linea: {name}, fra {g} di calcolo.', 'disc.ok': 'Torna alla mappa',
   'res.next': '{n} su {g}. Prossima: {name}.', 'res.done': 'Linea completata: non resta niente da scoprire.',
   'feed.research': 'Ricerca ({line}): {n} su {g}.',
   'ins.head': 'Fondo di garanzia',
@@ -392,7 +412,7 @@ Object.assign(STRINGS.it, {
   'feed.insure': 'Fondo di garanzia: {n}.',
   'feed.insurePaid': 'Il fondo di garanzia restituisce {n} di calcolo. Restano {left}.',
   'card.grownFrom': 'Nata da una crisi lasciata andare: {event}.',
-  'deaths.ifNobody': 'Se nessuno decide',
+  'deaths.ifNobody': 'Se nessuno decide', 'deaths.ifNobodyDead': 'Morti previste se nessuno decide',
   'card.mayGrow': 'può diventare: {event} ({n})',
   'choice.head': 'Scegli tu:',
   'choice.climate': 'clima {n}', 'choice.compute': 'calcolo {n}', 'choice.precedent': 'precedente {n}', 'choice.faith': '{f} {n}',
@@ -428,6 +448,8 @@ Object.assign(STRINGS.en, {
   'res.head': 'Directed research',
   'res.help': 'Pour compute into a line of research, {s} at a time. At {g} the line’s next discovery is made, where it is likeliest.',
   'res.compute': 'Compute', 'res.medicine': 'Medicine', 'res.food': 'Farming', 'res.energy': 'Energy', 'res.society': 'Society',
+  'disc.title': 'Discovery: {tech}', 'disc.where': 'It comes from {region}, where it was most likely. Research line: {line}.',
+  'disc.next': 'Next in the line: {name}, in {g} compute.', 'disc.ok': 'Back to the map',
   'res.next': '{n} of {g}. Next: {name}.', 'res.done': 'Line complete: nothing left to discover.',
   'feed.research': 'Research ({line}): {n} of {g}.',
   'ins.head': 'Guarantee fund',
@@ -437,7 +459,7 @@ Object.assign(STRINGS.en, {
   'feed.insure': 'Guarantee fund: {n}.',
   'feed.insurePaid': 'The guarantee fund pays back {n} compute. {left} left.',
   'card.grownFrom': 'Grew out of a crisis left to run: {event}.',
-  'deaths.ifNobody': 'If nobody decides',
+  'deaths.ifNobody': 'If nobody decides', 'deaths.ifNobodyDead': 'Expected deaths if nobody decides',
   'card.mayGrow': 'may turn into: {event} ({n})',
   'choice.head': 'Your call:',
   'choice.climate': 'climate {n}', 'choice.compute': 'compute {n}', 'choice.precedent': 'precedent {n}', 'choice.faith': '{f} {n}',

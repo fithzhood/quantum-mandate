@@ -4890,7 +4890,7 @@ function renderCard() {
           '<span class="small">' + esc(t('card.outDesc.' + k)) + ' ' + esc(joinList(fx)) + '.</span></li>';
       }).join('') + '</ul>');
     } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t(def.choice ? 'deaths.ifNobody' : 'events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
-    if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), def.choice ? 'deaths.ifNobody' : 'deaths.ifExpires'));
+    if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), def.choice ? 'deaths.ifNobodyDead' : 'deaths.ifExpires'));
     if (ev && def.id === 'epidemic' && !game.pandemic) lines.push('<p class="small warn">' + esc(t('events.mayPandemic', { n: fmtPct(CONFIG.pandFromEpidemic) })) + '</p>');
     if (ev && def.id === 'coup') lines.push('<p class="small warn">' + esc(t('events.mayCoup', { n: fmtPct(CONFIG.leaders.coupFromEvent) })) + '</p>');
     if (ev && def.id === 'disconnectThreat') lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.discIf', { region: tx(REGION[ev.regionId].name), n: fmtPct(CONFIG.disconnectAt * CONFIG.discStay), h: fmtPct(realmAvg(game, ownerOf(game, ev.regionId), false).hate), c: fmtPct(CONFIG.discCalm) })) + '</p>');
@@ -5020,7 +5020,12 @@ function drainFx() {
     } else if (e.type === 'tech') {
       pulseRegion(e.regionId);
       const f = game.feed.find(x => x.key === 'feed.tech' && x.vars.tech === e.tech);
-      if (f) toast(feedText(f), 'tech');
+      const tk = (game.tech || []).find(x => x.id === e.tech);
+      if (tk && tk.guided && $('#modal').hidden) {
+        openModal('discovery');
+        $('#modal-body').innerHTML = discoveryCard(game, e.tech);
+        hydrateArt($('#modal-body'));
+      } else if (f) toast(feedText(f), 'tech');
     } else if (e.type === 'crisis') {
       if (e.regionId) pulseRegion(e.regionId);
       showCard({ eventId: e.eventId, regionId: e.regionId || null, war: e.war || null, winner: e.winner || null, capFrom: e.capFrom, capTo: e.capTo, from: e.from, to: e.to, by: e.by, res: e.res }, true);
@@ -5135,6 +5140,7 @@ function onClick(e) {
     }
     return;
   }
+  if (d.discOk !== undefined) { closeModal(); return; }
   if (d.research && !el.disabled) {
     const evBefore = game.events.map(e => e.uid);
     if (researchInvest(game, d.research)) {

@@ -400,3 +400,14 @@ Le sei crisi a bivio e le sei persone della v45 hanno la loro figura, fatta con 
 ## v47: la punizione può far passare l'ordine
 
 Chiesto da Luca: punire un rifiuto deve avere una probabilità di far recepire l'ordine. Il fattore scelto è lo stesso calcolo di un ordine nuovo (fiducia, paura, odio, peso della politica, precedente, leader, guerra), rifatto sullo stato di *dopo* la punizione e moltiplicato per `CONFIG.punishYield` = 0,6. Così la paura aggiunta dalla punizione aiuta, l'odio che porta con sé frena, e un leader che non cede agli ordini non cede nemmeno qui. Si legge sulla carta del dilemma ("Che l'ordine passi comunque": è sfocata finché non scansioni, come le altre percentuali) e in cronaca. Se passa, la politica si applica come un ordine riuscito, ma il precedente non scende: è un ordine strappato, non accettato. Le operazioni speciali (fantoccio, invasione, incidente, presa del governo) restano escluse; il data center è incluso. Misura: 27% mostrato, 30% su 400 prove.
+
+## v48: bivi che costano davvero, e una carta per la scoperta guidata
+
+Dal secondo "Gradimento" del bot: due bivi su due erano ovvi (corrente razionata: 2.000 morti contro un po' d'inflazione; profughi: aprire costava meno morti e dava fiducia). Regola nuova: in ogni bivio le due strade costano morti dello stesso ordine di grandezza, ma di gente diversa o con un prezzo diverso accanto, e il "nessuno decide" costa più di entrambe. In Brasile, morti attesi:
+- diga: 5.200 certi aprendo; 5.800 in media tenendo (45% di 13.000);
+- porto: 4.300 chiudendo (più fame, bambini) contro 6.900 curando (anziani), che però porta fiducia;
+- incendio: la città costa clima −1, la foresta un 50% di 6.000 morti;
+- corrente: ospedali prima, 2.100 morti di fame e inflazione; fabbriche prima, 2.800 anziani al freddo;
+- profughi: aprire 1.600 morti e tensioni per mesi; chiudere 2.100 morti, più paura ma pace interna, fiducia del mondo −1;
+- pane o semente: niente morti subito ma fame +10 fra sei mesi, oppure 1.000 morti subito e un raccolto.
+La scoperta guidata apre una carta (figura, testo, dove è nata, effetto, prossima della linea); quelle casuali restano un avviso. Corretto il "resto del mondo: ," vuoto quando l'effetto arrotonda a zero, e la doppia riga "Se nessuno decide".
