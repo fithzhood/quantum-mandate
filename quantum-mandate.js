@@ -1158,8 +1158,14 @@ function faithActCost(state, a, t) {
 }
 function faithBoost(state, t, d) {
   bumpFaith(state, t, d);
-  // favour one faith and the others take offence
-  if (d > 0) TRADITIONS.forEach(o => { if (o.id !== t) bumpFaith(state, o.id, -d * FAITH_RULES.jealous); });
+  // favour one faith and the others take offence: v44, the offence is shared among them, so a favour
+  // still adds up (+d, −d·jealous in all), instead of costing each of the others half of it
+  if (d > 0) TRADITIONS.forEach(o => { if (o.id !== t) bumpFaith(state, o.id, -jealousEach(d)); });
+}
+function jealousEach(d) { return d * FAITH_RULES.jealous / Math.max(1, TRADITIONS.length - 1); }
+// the attitudes after a favour of d to faith t, for the sheet's preview
+function faithAfter(state, t, d) {
+  return TRADITIONS.map(o => tx(o.name) + ' ' + Math.round(clamp01(state.faith[o.id] + (o.id === t ? d : d > 0 ? -jealousEach(d) : 0)) * 100)).join(', ');
 }
 function faithActChance(state, t, a) { return a.chance ? clamp(a.chance.base + a.chance.byFaith * state.faith[t], 0.05, 0.95) : 1; }
 function faithFollowers(t) { return REGION_IDS.reduce((s, id) => s + (faithOf(id)[t] || 0) * REGION[id].pop, 0); }
@@ -4606,7 +4612,8 @@ function renderFaiths() {
           const off = game.compute < cost || (a.id === 'pact' && pact);
           const kk = a.faith > 0 ? k : 1;
           const fx = [t('faiths.fx', { f: fmtSigned(a.faith * kk) })];
-          if (a.faith > 0) fx.push(t('faiths.jealous', { n: fmtSigned(-a.faith * kk * FAITH_RULES.jealous) }));
+          if (a.faith > 0) fx.push(t('faiths.jealous', { n: fmtSigned(-jealousEach(a.faith * kk)) }));
+          fx.push(t('faiths.after', { list: faithAfter(game, tr.id, a.faith * kk) }));
           if (a.here) fx.push(joinList(deltaList(a.faith > 0 ? scaleDeltas(a.here, kk) : a.here)));
           if (a.susp) fx.push(t('card.outSusp', { n: fmtPct(a.susp) }));
           const odds = a.chance ? t('faiths.chance', { n: fmtPct(faithActChance(game, tr.id, a)) }) : a.risk ? t('faiths.risk', { n: fmtPct(a.risk) }) : '';

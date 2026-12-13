@@ -376,3 +376,8 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 - La carta di una crisi elenca fra le conseguenze anche la struttura negativa che resterebbe se la lasci scadere ("resta una struttura: Rete clientelare"): milizie, tendopoli, rete clientelare esistevano già, ma il bot l'ha scoperto solo dopo.
 - Il bilancio della fiducia nella scheda Mondo, finché non ha 90 giorni di storia (una partita nuova, o un salvataggio di prima della v42), dice "Fiducia dal 22 set 2041: …" e somma solo quello che ha visto, senza inventare un "altro".
 - Valutate e lasciate: il clic sulla lista Eventi che apriva la carta sbagliata e "Agisci" che non faceva nulla vengono dallo strumento del bot (bottoni con lo stesso nome, scheda nascosta), non dal gioco.
+
+## v44: la gelosia fra le fedi si divide
+
+- Con la v34 un'iniziativa a favore di una fede toglieva a ciascuna delle altre metà di quello che le dava: con quattro fedi, +8 a una e −4 a ognuna delle altre tre, cioè −4 in tutto. Il bot ha firmato due patti e ha peggiorato il saldo (da 165 a 157). Favorire una fede deve costare, non essere a somma negativa: ora la stessa metà si divide fra le altre (+8 a una, −1,3 a ciascuna delle altre, +4 in tutto). Restano il prezzo che sale e l'effetto che cala a ogni uso nell'anno.
+- La scheda delle fedi mostra per ogni iniziativa l'anteprima "se riesce: Faro 38, Sigillo 31, …", come chiedeva il bot.
