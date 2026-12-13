@@ -682,6 +682,7 @@ function tickDay(state) {
   trustStep(state, 'connections', updateConnections);
   if (state.ended) return state;
   trustStep(state, 'events', updateEvents);
+  trustStep(state, 'crises', updateTerror);
   updateVentures(state);
   rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
@@ -913,10 +914,11 @@ function updateEvents(state) {
     } else if (state.day >= ev.deadline) {
       const def = EVENT[ev.eventId];
       const dead = def.ignore && !def.good ? eventDeaths(state, ev) : null;
-      if (def.ignore) { if (dead) tallyDeaths(state, dead); applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true); }
+      if (def.ignore) { if (dead) { tallyDeaths(state, dead); if (!def.terror) griefAdd(state, ev.regionId, dead.n); } applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true); }
       if (dead && dead.n >= 1) log(state, 'feed.expiredDeaths', { region: ev.regionId, event: ev.eventId, dead: Math.round(dead.n) }, 'bad');
       else log(state, def.good ? 'feed.missed' : 'feed.expired', { region: ev.regionId, event: ev.eventId }, def.good ? 'info' : 'bad');
       STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) addStructure(state, ev.regionId, st.id, 1, null); });
+      if (def.strike) terrorStrike(state, ev, def.strike);
       if (def.faithHit && ev.faith && state.faith[ev.faith] != null) bumpFaith(state, ev.faith, -def.faithHit);
       // crises left to run grow into bigger ones
       if ((def.id === 'invasion' && rand(state) < CONFIG.warFromInvasion) || (def.id === 'border' && rand(state) < CONFIG.warFromBorder)) warFrom(state, ownerOf(state, ev.regionId));
@@ -1038,6 +1040,7 @@ function resolveEventsFor(state, regionId, policyId, quiet) {
     if (def.id === 'dcThreat') state.idle = CONFIG.idleClose * CONFIG.dcServeIdle;
     if (def.id === 'disconnectThreat') { bumpRealm(state, regionId, { hate: -CONFIG.discCalm }, false); state.regions[regionId].discCool = state.day + CONFIG.discCool; }
     if (def.reward) applyDeltas(state, regionId, def.reward, 1, true);
+    if (def.relief) griefRelief(state, regionId);
     if (def.faithGain && ev.faith && state.faith[ev.faith] != null && !POLICY[policyId].hard) bumpFaith(state, ev.faith, def.faithGain);
     if (quiet) {
       log(state, def.good ? 'feed.seized' : 'feed.resolved', { region: regionId, event: ev.eventId }, 'good');
@@ -3626,6 +3629,8 @@ function regionDyn(id) {
   const lands = realmOf(game, id);
   const out = [];
   if (r.puppet) out.push('<p class="small puppet-line">' + esc(t('region.puppet')) + '</p>');
+  const gl = griefLine(game, id);
+  if (gl) out.push(gl);
   const w = warOf(game, id);
   if (w) {
     out.push('<p class="small bad-line">' + esc(t('region.war', { list: warEnemies(w, id).map(x => tx(REGION[x].name)).join(', '), n: fmtPct(w.level), f: frontText(w, id) })) + '</p>');
@@ -4855,7 +4860,8 @@ function renderCard() {
     // what an unanswered crisis leaves behind, said before it happens
     STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) ignore.push(t('card.leaves', { s: tx(st.name) })); });
     const grows = CHOICE_CONFIG.grow.next[def.id];
-    if (grows && EVENT[grows]) ignore.push(t('card.mayGrow', { event: tx(EVENT[grows].name), n: fmtPct(CHOICE_CONFIG.grow.chance) + '%' }));
+    const growP = CHOICE_CONFIG.grow.chanceOf && CHOICE_CONFIG.grow.chanceOf[def.id] && ev ? CHOICE_CONFIG.grow.chanceOf[def.id](game, ev.regionId) : CHOICE_CONFIG.grow.chance;
+    if (grows && EVENT[grows]) ignore.push(t('card.mayGrow', { event: tx(EVENT[grows].name), n: fmtPct(growP) + '%' }));
     const lines = [];
     const contest = ev && ev.cands;
     $('#card').classList.toggle('wide', !!contest);
@@ -4873,6 +4879,7 @@ function renderCard() {
       if (ev.handsOff) lines.push('<p class="small">' + esc(t(ev.eventId === 'election' ? 'card.handsOffVote' : 'card.handsOffSucc')) + '</p>');
     }
     if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
+    if (ev && def.terror) lines.push(terrorCardLine(game, ev));
     if (ev && ev.grownFrom && EVENT[ev.grownFrom]) lines.push('<p class="small warn">' + esc(t('card.grownFrom', { event: tx(EVENT[ev.grownFrom].name) })) + '</p>');
     if (ev && def.choice) lines.push(choiceLines(game, ev, def));
     if (ev && CONFIG.eventPrecedent[def.id]) lines.push('<p class="small good">' + esc(t('events.ifPrecedent', { n: Math.round(CONFIG.eventPrecedent[def.id] * 100) })) + '</p>');

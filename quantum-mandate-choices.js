@@ -278,7 +278,7 @@ function applyOption(state, ev, opt) {
   if (opt.susp) state.suspicion = clamp01(state.suspicion + opt.susp);
   if (opt.precedent) state.precedent = clamp01(state.precedent + opt.precedent);
   if (opt.faith) { const f = mainFaith(id); if (f && state.faith[f] != null) bumpFaith(state, f, opt.faith); }
-  if (opt.deaths) { const d = deathsFor(state, id, opt.deaths); if (d.n >= 1) { tallyDeaths(state, d); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
+  if (opt.deaths) { const d = deathsFor(state, id, opt.deaths); if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, id, d.n); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
   if (opt.later) {
     const L = opt.later;
     const ids = L.everywhere ? REGION_IDS : [id];
@@ -317,9 +317,11 @@ function growCrisis(state, ev) {
   const next = CHOICE_CONFIG.grow.next[ev.eventId];
   if (!next || !EVENT[next] || !state.regions[ev.regionId].connected) return;
   if (state.events.some(e => e.regionId === ev.regionId && e.eventId === next)) return;
-  if (rand(state) >= CHOICE_CONFIG.grow.chance) return;
+  const g = CHOICE_CONFIG.grow;
+  if (rand(state) >= (g.chanceOf && g.chanceOf[ev.eventId] ? g.chanceOf[ev.eventId](state, ev.regionId) : g.chance)) return;
   const nv = spawnEvent(state, EVENT[next], ev.regionId);
   if (nv) nv.grownFrom = ev.eventId;
+  if (nv && nv.eventId === 'civilWar') state.stats.civilWars = (state.stats.civilWars || 0) + 1;
 }
 
 // ---------------------------------------------------------------- views

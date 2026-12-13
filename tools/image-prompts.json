@@ -348,6 +348,14 @@
     {
       "id": "event-general",
       "subject": "A dark office with a long table and a large paper map spread on it, a faceless silhouette in a military uniform with a peaked cap stands by the window, and outside in the night street the faint shapes of armoured vehicles."
+    },
+    {
+      "id": "event-terrorCell",
+      "subject": "A dark industrial outskirt at night: a fenced data centre building with a few cyan-lit windows in the distance, and in the foreground a parked van with its back doors open, three small faceless hooded silhouettes studying a paper plan by the light of a single amber lamp. Tense and quiet, no weapons shown, no fire."
+    },
+    {
+      "id": "event-civilWar",
+      "subject": "A city split by a river at dusk, seen from a hill: smoke rising from several districts on both banks, a broken bridge in the middle, a dark data centre with its cyan lights out on one side, tiny faceless silhouettes behind barricades on both banks. Sombre, no gore."
     }
   ]
 }

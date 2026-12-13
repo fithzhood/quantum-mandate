@@ -411,3 +411,12 @@ Dal secondo "Gradimento" del bot: due bivi su due erano ovvi (corrente razionata
 - profughi: aprire 1.600 morti e tensioni per mesi; chiudere 2.100 morti, più paura ma pace interna, fiducia del mondo −1;
 - pane o semente: niente morti subito ma fame +10 fra sei mesi, oppure 1.000 morti subito e un raccolto.
 La scoperta guidata apre una carta (figura, testo, dove è nata, effetto, prossima della linea); quelle casuali restano un avviso. Corretto il "resto del mondo: ," vuoto quando l'effetto arrotonda a zero, e la doppia riga "Se nessuno decide".
+
+## v49: lutto, cellule armate, guerra civile
+
+Chiesto da Luca: se in un paese le scelte o le non scelte dell'IA causano troppi morti, possono nascere terroristi che minacciano le strutture del paese, data center compresi, e possono portare a una guerra civile. Codice in `quantum-mandate-terror.js`, numeri in `TERROR_CONFIG`.
+- Lutto: ogni regione conta i morti che imputa all'IA, per milione di abitanti. Contano le crisi lasciate scadere o perse (le non scelte) e i morti dei bivi (le scelte). Non contano guerre, pandemie e i morti delle stesse cellule e guerre civili: di quelli la gente dà la colpa a chi combatte. (Contarli faceva esplodere il lutto da solo: centinaia di cellule a partita.) Il lutto cala dello 0,1% al giorno, circa due anni per dimezzarsi.
+- Soglia 700 morti per milione. Misurata nelle simulazioni: un'IA attenta tiene le regioni fra 300 e 600, quelle trascurate arrivano a 1.000-1.400. Sopra la soglia nasce una cellula con probabilità crescente (17% al mese a 1.100). Il pannello Regione mostra il lutto da metà soglia.
+- Cellula armata: si chiude con trasparenza, investimenti sociali o censura; rispondere toglie un terzo del lutto. Se scade colpisce un data center (mai l'ultimo del mondo), altrimenti una struttura, e può crescere in guerra civile: 30% più 15% per ogni soglia di lutto in più, fino all'80%.
+- Guerra civile: 60 giorni, si chiude con mediazione di pace o dialogo con le fedi. Se scade distrugge due strutture o data center, fa decine di migliaia di morti e chi vince prende il potere (colpo di stato).
+- Simulazioni (3 semi): 1-11 cellule e 0-3 guerre civili per partita; gli esiti delle strategie non cambiano.
