@@ -227,7 +227,7 @@ const CONFIG = {
     age: { demo: [45, 68], king: [35, 72], dict: [48, 74], party: [55, 70], theo: [58, 80] },
     heirAge: [24, 52],
     maxDanger: 3, startDanger: 2,           // at most this many dangerous leaders at once (2 at the start)
-    electionDays: 40, successionDays: 30,
+    electionDays: 40, successionDays: 30, giveBackTrust: 0.06,
     interim: 0.05,                          // no leader yet: advice and orders are a little less likely
     deathBase: 0.012, deathScale: 9,        // yearly chance of dying: 1.2% at 60, ~3.7% at 70, ~11% at 80
     abdicateAge: 72, abdicate: 0.05,
@@ -1576,6 +1576,19 @@ function startSuccession(state, o, reason, regime) {
   log(state, 'feed.succession', { region: o, why: reason, a: leaderRef(A), b: leaderRef(B), uid: ev.uid, event: ev.eventId }, 'event');
   emit(state, { type: 'event', uid: ev.uid, eventId: ev.eventId, regionId: o });
   return ev;
+}
+
+// A government handed to you can be handed back: free elections, and the world breathes a little.
+function giveBack(state, o) {
+  const r = state.regions[o];
+  if (!r || !r.aiRule || openSuccession(state, o)) return false;
+  const ev = startSuccession(state, o, 'giveback', 'demo');
+  if (!ev) return false;
+  REGION_IDS.forEach(q => { if (ownerOf(state, q) !== o) state.regions[q].fear = clamp01(state.regions[q].fear - CONFIG.dcWorldFear); });
+  bumpRealm(state, o, { trust: CONFIG.leaders.giveBackTrust }, false);
+  state.stats.givenBack = (state.stats.givenBack || 0) + 1;
+  log(state, 'feed.giveBack', { region: o }, 'good');
+  return true;
 }
 
 function resolveSuccession(state, ev) {
@@ -3723,7 +3736,12 @@ function leaderBlock(o) {
   const L = r.leader;
   const regime = tx(REGIMES[r.regime] ? REGIMES[r.regime].name : REGIMES.demo.name);
   const eyebrow = '<span class="eyebrow-small">' + esc(t('leader.head')) + ' · ' + esc(regime) + '</span>';
-  if (r.aiRule) return '<div class="leader">' + eyebrow + '<p class="small">' + esc(t('leader.ai')) + '</p></div>';
+  if (r.aiRule) {
+    const sc = openSuccession(game, o);
+    return '<div class="leader">' + eyebrow + '<p class="small">' + esc(t('leader.ai')) + '</p>' +
+      (sc ? '<p class="small">' + esc(t('leader.givingBack', { date: fmtDate(sc.deadline) })) + '</p>'
+        : '<button class="btn small-btn" data-giveback="' + o + '">' + esc(t('leader.giveBack')) + '</button><p class="note small">' + esc(t('leader.giveBackNote', { n: CONFIG.leaders.successionDays })) + '</p>') + '</div>';
+  }
   if (!L) return '<div class="leader">' + eyebrow + '<p class="small warn">' + esc(t('leader.interim', { n: Math.round(CONFIG.leaders.interim * 100) })) + '</p></div>';
   const P = PERS[L.pers];
   const when = L.term ? t(L.regime === 'party' ? 'leader.term.party' : 'leader.term.demo', { date: fmtDate(L.term) }) : t('leader.life');
@@ -4643,7 +4661,9 @@ function cardOdds(ev) {
   const adv = f.blur === 0 ? t('act.exact', { a: fmtPct(f.exact) }) : t('act.range', { a: fmtPct(f.lo), b: fmtPct(f.hi) });
   const canDirect = sheetModes(o, POLICY[pid]).indexOf('direct') >= 0;
   const dir = t('act.exact', { a: fmtPct(isFinite(game.directOdds) ? game.directOdds : 1) });
-  return '<p class="small">' + esc(t(canDirect ? 'card.hereOdds' : 'card.hereOddsAdvice', { policy: tx(POLICY[pid].name), a: adv, b: dir })) + '</p>';
+  const fo = forecastAction(game, { target: o, policyId: pid, mode: 'order' }, false);
+  const ord = fo.blur === 0 ? t('act.exact', { a: fmtPct(fo.exact) }) : t('act.range', { a: fmtPct(fo.lo), b: fmtPct(fo.hi) });
+  return '<p class="small">' + esc(t(canDirect ? 'card.hereOdds' : 'card.hereOddsAdvice', { policy: tx(POLICY[pid].name), a: adv, o: ord, b: dir })) + '</p>';
 }
 
 function confirmSheet() {
@@ -5249,6 +5269,7 @@ function onClick(e) {
     if (res) { const f = game.feed.find(x => x.key === 'feed.gambleLost' || x.key === 'feed.gambleWon') || game.feed.find(x => x.key === 'feed.chose'); if (f) toast(feedText(f), res === 'lost' ? 'bad' : ''); hideCard(); renderTick(); renderTop(); }
     return;
   }
+  if (d.giveback) { if (giveBack(game, d.giveback)) { toast(feedText(game.feed[0])); ui.keys.region = null; renderTick(); } return; }
   if (d.prevent && !el.disabled) {
     if (ui.preventArm !== d.prevent) { ui.preventArm = d.prevent; ui.keys.region = null; renderRegionPane(); return; }
     ui.preventArm = null;
