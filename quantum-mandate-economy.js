@@ -82,6 +82,7 @@ EVENTS.push(
 
 Object.assign(STRINGS.it, {
   'layer.inflation': 'Inflazione',
+  'act.precedentCut': 'Il mondo vede che dirti di no ha un prezzo: se va a buon fine, il precedente scende di {n}.',
   'events.respondIn': 'Rispondi: {region}',
   'act.answers': 'In risposta a: {event}',
   'act.directFail': 'Se fallisce, i governi contrattaccano: oltre al costo perdi il {n}% del calcolo che ti resta, cioè circa {c}',
@@ -123,6 +124,7 @@ Object.assign(STRINGS.it, {
 });
 Object.assign(STRINGS.en, {
   'layer.inflation': 'Inflation',
+  'act.precedentCut': 'The world sees that saying no to you has a price: if it goes through, the precedent falls by {n}.',
   'events.respondIn': 'Respond: {region}',
   'act.answers': 'Answering: {event}',
   'act.directFail': 'If it fails, governments strike back: on top of the cost you lose {n}% of the compute you have left, about {c}',

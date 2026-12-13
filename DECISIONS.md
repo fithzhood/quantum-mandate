@@ -354,3 +354,8 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 ## v40: un'imposizione fallita rialza la probabilità di 4 punti
 
 - Prima ogni fallimento rialzava la probabilità di 1 punto, come ogni successo la abbassava: la probabilità tendeva al 50%. Ora un fallimento la rialza di 4 (CONFIG.directOddsFailStep), un successo la abbassa ancora di 1: tende all'80%. Resta il prezzo del fallimento, il 90% del calcolo rimasto.
+
+## v41: il precedente non cala da solo
+
+- Prima il precedente scendeva da solo dello 0,3% al giorno (circa due terzi in un anno): lasciar correre un rifiuto costava poco, bastava aspettare. Ora non cala più col tempo (CONFIG.precedentDecay 0).
+- Scende ancora quando punisci un rifiuto e quando un ordine viene eseguito (−1,5). In più, due politiche che il bot non usava quasi mai (sanzioni mirate 3 volte, blackout finanziario 2, in nove anni di partita) lo abbassano quando vanno a buon fine alla luce del sole, non di nascosto: sanzioni −4, blackout −8, una volta per azione anche sul mondo intero (CONFIG.precedentCut). Il foglio d'azione lo dice.

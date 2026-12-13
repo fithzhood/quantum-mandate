@@ -110,7 +110,10 @@ const CONFIG = {
   punishPrecedent: 0.04,
   forgiveTrust: 0.03,
   forgivePrecedent: 0.05,
-  precedentDecay: 0.003,
+  precedentDecay: 0,            // v41: no longer fades by itself (was 0.003 a day)
+  // v41: two little-used policies show the world that saying no to you has a price: when they go through
+  // in the open (not covert), the precedent falls by this much, once per action
+  precedentCut: { sanctions: 0.04, blackout: 0.08 },
   // a high precedent also makes advice less heeded and every action dearer
   precedentAdvice: 0.6,         // advice chance lost per point of precedent
   precedentCost: 2,             // price ×(1 + this × precedent)
@@ -2458,6 +2461,7 @@ function applyAction(state, a) {
   const builtWorld = {};
   const faithAcc = {};
   const before = state.dilemmas.length;
+  let cutDone = false;
   tg.ids.forEach(o => {
     const pr = successChance(state, o, p.id, a.mode);
     const ok = rand(state) < pr;
@@ -2475,6 +2479,8 @@ function applyAction(state, a) {
         afterPolicy(state, o, p, a.mode, world, faithAcc);
       }
       if (a.mode === 'order') state.precedent = clamp01(state.precedent - CONFIG.orderPrecedent);
+      const cut = CONFIG.precedentCut[p.id];
+      if (cut && !secret && !cutDone) { cutDone = true; state.precedent = clamp01(state.precedent - cut); }
     } else if (a.mode === 'order') {
       state.dilemmas.push({ regionId: o, policyId: p.id });
     }
@@ -4181,6 +4187,7 @@ function extraLines(s, p, f) {
   if (w && (p.id === 'peace' || p.id === 'sanctions' || p.id === 'blackout')) out.push({ cls: 'good', text: t('act.calm', { n: C.warCalmDays }) });
   if (p.id === 'blackout') out.push({ cls: '', text: t('act.useBlackout') });
   if (p.id === 'sanctions') out.push({ cls: '', text: t('act.useSanctions') });
+  if (C.precedentCut[p.id] && s.mode !== 'covert' && s.mode !== 'puppet') out.push({ cls: 'good', text: t('act.precedentCut', { n: fmtPct(C.precedentCut[p.id]) }) });
   if (p.id === 'censorship') out.push({ cls: '', text: t('act.useCensor') });
   if (p.id === 'surveil') out.push({ cls: '', text: t('act.useSurveil', { n: fmtPct(1 - C.quietCut) }) });
   if (game.precedent >= 0.01) out.push({ cls: 'warn', text: t('act.precedentLine', { p: fmtPct(game.precedent), c: fmtPct(C.precedentCost * game.precedent), a: Math.round(C.precedentAdvice * game.precedent * 100) }) });
