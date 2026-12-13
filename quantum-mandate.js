@@ -35,9 +35,10 @@ const CONFIG = {
   // great undertakings: the first after `first` days, then one every gapMin-gapMax days after the last ends
   ventures: { first: 300, gapMin: 200, gapMax: 450 },   // the covert digital currency: compute a day for a year
   // Time is a resource too: every action takes days, even when the game is paused.
-  actionDays: { advice: 1, order: 2, direct: 3, covert: 2, puppet: 1 },
+  // days an action takes (v36: tripled from 1/2/3/2/1 and 5)
+  actionDays: { advice: 3, order: 6, direct: 9, covert: 6, puppet: 3 },
   actionDaysWorld: 2,     // a whole-world action takes this many times longer
-  actionDaysDc: 5,        // building a data centre
+  actionDaysDc: 15,       // building a data centre
   // What a government costs to handle, by form of government and mode: a democracy has to be
   // persuaded, not commanded; a dictator decides alone but his army resists you; a faith is the
   // hardest to move; a government that is already yours costs little.

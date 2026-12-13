@@ -2,19 +2,19 @@
 // follow it, where it is strong) and initiatives aimed at one faith across all its regions.
 // The engine part is in quantum-mandate.js (faithAct). Loaded after quantum-mandate-ventures.js.
 //
-// cost: compute (then × the precedent, like every action); days: time it takes.
+// cost: compute (then × the precedent, like every action); days: time it takes (v36: tripled).
 // faith: change in how the faith's leaders see you. here: changes in each region, × the faith's share there.
 // chance: odds = base + byFaith × attitude (meet: a hostile faith may not even come to the table).
 // risk: covert, may be found out; then caught applies instead.
 // pact: for `pactDays`, direct actions where this faith is the main one cost pactCost times more.
 
 const FAITH_ACTS = [
-  { id: 'meet', cost: 40, days: 3, chance: { base: 0.25, byFaith: 0.6 }, faith: 0.06, failFaith: -0.015 },
-  { id: 'charity', cost: 90, days: 5, faith: 0.03, here: { hunger: -0.04, health: 0.03 } },
-  { id: 'pact', cost: 50, days: 3, faith: 0.08, pactDays: 365, pactCost: 1.4 },
-  { id: 'discredit', covert: true, cost: 50, days: 2, faith: 0.05, susp: 0.05, risk: 0.2,
+  { id: 'meet', cost: 40, days: 9, chance: { base: 0.25, byFaith: 0.6 }, faith: 0.06, failFaith: -0.015 },
+  { id: 'charity', cost: 90, days: 15, faith: 0.03, here: { hunger: -0.04, health: 0.03 } },
+  { id: 'pact', cost: 50, days: 9, faith: 0.08, pactDays: 365, pactCost: 1.4 },
+  { id: 'discredit', covert: true, cost: 50, days: 6, faith: 0.05, susp: 0.05, risk: 0.2,
     caught: { faith: -0.12, here: { trust: -0.05, hate: 0.03 } } },
-  { id: 'restrict', hard: true, cost: 40, days: 2, faith: -0.1, here: { peace: 0.04, fear: 0.08, hate: 0.04 } }
+  { id: 'restrict', hard: true, cost: 40, days: 6, faith: -0.1, here: { peace: 0.04, fear: 0.08, hate: 0.04 } }
 ];
 // Not a free outlet: every initiative on the same faith in the last year makes the next one cost
 // `again` more and work 1/(1+uses) as well; and favouring one faith makes the others jealous.

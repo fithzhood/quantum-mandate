@@ -325,3 +325,9 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 ## v35: scheda Eventi anche su schermo largo
 
 - Su schermo largo gli eventi aperti stavano solo nel riquadro in basso a sinistra, che la carta aperta copre: sembravano spariti. Ora c'è una terza scheda "Eventi" (con il contatore) accanto a Regione e Mondo, che mostra gli eventi aperti nella colonna di destra (#pane-evside). Il riquadro in basso resta. Sul telefono non cambia niente.
+
+## v36: le azioni costano il triplo del tempo
+
+- Durate triplicate (CONFIG.actionDays): consiglio 3 giorni, ordine 6, azione diretta 9, nascosta 6, fantoccio 3, data center 15; sul mondo intero il doppio. Iniziative verso le fedi: incontro 9, opere 15, patto 9, screditare 6, limitare il culto 6.
+- Avevo provato le settimane (consiglio 1, ordine 2, diretta 3): Luca le ha giudicate troppo, prima della pubblicazione.
+- L'azione si applica subito e poi passa il tempo: una crisi con pochi giorni rimasti si chiude comunque, ma tentare un consiglio, poi un ordine, poi un'azione diretta ora brucia 18 giorni.
