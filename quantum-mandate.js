@@ -686,6 +686,7 @@ function tickDay(state) {
   trustStep(state, 'events', updateEvents);
   trustStep(state, 'crises', updateTerror);
   trustStep(state, 'crises', govDaily);
+  trustStep(state, 'crises', updateAlliances);
   updateVentures(state);
   rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
@@ -1969,6 +1970,7 @@ function startWar(state, a, b, kind) {
   const w = { uid: state.nextUid++, a: a.slice(), b: b.slice(), kind: kind || 'war', start: state.day, front: 0, calm: {},
     level: kind === 'secession' ? CONFIG.secStart : CONFIG.warStart };
   state.wars.push(w);
+  allyJoinWar(state, w);
   state.stats.wars = (state.stats.wars || 0) + 1;
   if (kind === 'secession') log(state, 'feed.secession', { region: b[0], owner: a[0] }, 'bad');
   else log(state, 'feed.war', { sideA: a, sideB: b }, 'bad');
@@ -2075,6 +2077,7 @@ function conquer(state, w, side) {
     const r = state.regions[id];
     r.owner = win;
     r.conquered = state.day;
+    r.union = false;
     r.puppet = false;
     r.aiRule = false;
     r.leader = null;
@@ -2102,7 +2105,9 @@ function updateSecession(state) {
     const o = ownerOf(state, id);
     if (o === id || warOf(state, o)) return;
     const r = state.regions[id];
+    if (r.union && r.hate < ALLY_CONFIG.unionSecHate) return;
     if (rand(state) >= C.secBase + C.secHate * r.hate) return;
+    r.union = false;
     r.owner = id;
     r.claim = o;
     r.puppet = false;
@@ -2548,6 +2553,7 @@ function applyAction(state, a) {
           crisisResponse(state, id, p, a.mode, world);
         });
         afterPolicy(state, o, p, a.mode, world, faithAcc);
+        if (!world) allySpill(state, o, p, a.mode);
       }
       if (a.mode === 'order') state.precedent = clamp01(state.precedent - CONFIG.orderPrecedent);
       const cut = CONFIG.precedentCut[p.id];
@@ -3267,6 +3273,7 @@ function feedText(entry) {
     if (v.by) v.by = t('regime.by.' + v.by);
     if (v.region) v.region = tx(REGION[v.region].name);
     if (v.target && REGION[v.target]) v.target = tx(REGION[v.target].name);
+    if (v.cause) v.cause = t('ally.break.' + v.cause);
     if (v.faith === 'secular') v.faith = t('gov.secular').toLowerCase();
     if (v.policy) v.policy = tx(POLICY[v.policy].name);
     if (v.venture) v.name = tx(VENTURE[v.venture].name);
@@ -3524,7 +3531,7 @@ function renderMap() {
     const own = ownerOf(game, id);
     tl.g.classList.toggle('disconnected', !r.connected);
     tl.g.classList.toggle('selected', ui.selected === own);
-    tl.g.classList.toggle('occupied', own !== id);
+    tl.g.classList.toggle('occupied', own !== id && !r.union);
     tl.g.classList.toggle('puppet', !!game.regions[own].puppet);
     const code = tx(REGION[own].code);
     if (tl.code.textContent !== code) tl.code.textContent = code;
@@ -3806,7 +3813,7 @@ function renderRegionPane() {
   const evs = game.events.filter(ev => lands.indexOf(ev.regionId) >= 0);
   const dcs = realmDataCenters(game, id);
   const L0 = r.leader, sc0 = openSuccession(game, id);
-  const key = [lang, id, r.aiRule ? govKey(game, id) : '', takeoverWhy(game, id), ui.preventArm, game.compute >= preventCost(game, id), JSON.stringify(realmOf(game, id).map(x => game.regions[x].prevent || 0)), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const key = [lang, id, r.aiRule ? govKey(game, id) : '', allyKey(game, id), takeoverWhy(game, id), ui.preventArm, game.compute >= preventCost(game, id), JSON.stringify(realmOf(game, id).map(x => game.regions[x].prevent || 0)), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     const shares = realmFaith(game, id);
@@ -3816,10 +3823,10 @@ function renderRegionPane() {
       '<span class="status ' + (r.connected ? 'ok' : 'off') + '">' + esc(t(r.connected ? 'region.connected' : 'region.disconnected')) + '</span></div>' +
       '<p class="meta">' + esc(t('region.population', { n: fmtInt(realmPop(game, id)) })) + '. ' + esc(t('region.dc', { n: dcs, m: CONFIG.dcMax * lands.length })) + '.</p>' +
       (others.length ? '<p class="small">' + esc(t('region.realm', { list: others.map(x => tx(REGION[x].name)).join(', ') })) + '</p>' +
-        others.map(x => '<p class="note small">' + esc(tx(REGION[x].name)) + ': ' + esc(t('region.occupied', { owner: tx(d.name), date: fmtDate(game.regions[x].conquered || 0) })) + '</p>').join('') : '') +
+        others.map(x => '<p class="note small">' + esc(tx(REGION[x].name)) + ': ' + esc(game.regions[x].union ? t('region.union', { owner: tx(d.name), date: fmtDate(game.regions[x].unionDay || 0) }) : t('region.occupied', { owner: tx(d.name), date: fmtDate(game.regions[x].conquered || 0) })) + '</p>').join('') : '') +
       (r.connected ? '' : '<p class="note">' + esc(t('region.lastKnown', { date: fmtDate(r.lastKnown ? r.lastKnown.day : game.day) })) + '. ' +
         esc(r.wantsBack ? t('region.wantsBack', { n: CONFIG.wantBottom, m: fmtPct(CONFIG.wantReconnectAt) }) : t('region.disconnectedNote', { n: fmtPct(CONFIG.reconnectAt) })) + '</p>') +
-      leaderBlock(id) +
+      leaderBlock(id) + allyLines(game, id) +
       '<div class="bars">' + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       refusalNote(id) +
       '<div class="dyn" data-dyn></div>' +
@@ -4490,7 +4497,7 @@ function renderSheet() {
       esc(t(m === 'puppet' && s.target !== 'world' && game.regions[s.target].aiRule ? 'mode.ai' : 'mode.' + m)) + ' <span class="num mcost">' + actionCost(game, { target: s.target, policyId: s.policyId, mode: m }) + ' · ' +
       t('act.daysShort', { n: actionDays({ target: s.target, policyId: s.policyId, mode: m }) }) + '</span></button>').join('') + '</div>' +
     modesOffLine(s, allowed, disc) +
-    '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) + escalateBlock(s) +
+    '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) + escalateBlock(s) + allySheetLine(s) +
     '<section class="forecast"><h3>' + esc(t('act.forecast')) + '</h3>' +
     '<div class="chance"><span>' + esc(t(isWorld ? 'act.chanceAvg' : 'act.chance')) + '</span><strong class="num">' + esc(chance) + '</strong></div>' +
     '<div class="band" aria-hidden="true"><span class="band-fill" style="transform:translateX(' + (band[0] * 100).toFixed(1) + '%) scaleX(' + Math.max(0.01, band[1] - band[0]).toFixed(3) + ')"></span>' +
