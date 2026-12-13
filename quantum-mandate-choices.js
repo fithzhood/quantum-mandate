@@ -370,12 +370,12 @@ function optionFx(state, ev, opt) {
   if (opt.susp) fx.push(t('card.outSusp', { n: fmtPct(opt.susp) }));
   if (opt.precedent) fx.push(t('choice.precedent', { n: fmtSigned(opt.precedent) }));
   if (opt.faith) { const f = mainFaith(ev.regionId); const tr = TRADITIONS.find(x => x.id === f); if (tr) fx.push(t('choice.faith', { f: tx(tr.name), n: fmtSigned(opt.faith) })); }
-  if (opt.later && dl(opt.later.everywhere || opt.later.here).length) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
   if (opt.coup) fx.push(t('choice.coup'));
   if (opt.archives) fx.push(t('choice.archives'));
   if (opt.leaderTrust) fx.push(t('choice.grateful'));
   const d = opt.deaths ? deathsFor(state, ev.regionId, opt.deaths) : null;
   if (d && d.n >= 1) fx.push(t('choice.deaths', { n: fmtDeaths(d.n) }));
+  if (opt.later && dl(opt.later.everywhere || opt.later.here).length) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
   if (opt.gamble) {
     const g = opt.gamble.then;
     const gd = g.deaths ? deathsFor(state, ev.regionId, g.deaths) : null;

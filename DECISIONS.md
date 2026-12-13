@@ -420,3 +420,7 @@ Chiesto da Luca: se in un paese le scelte o le non scelte dell'IA causano troppi
 - Cellula armata: si chiude con trasparenza, investimenti sociali o censura; rispondere toglie un terzo del lutto. Se scade colpisce un data center (mai l'ultimo del mondo), altrimenti una struttura, e può crescere in guerra civile: 30% più 15% per ogni soglia di lutto in più, fino all'80%.
 - Guerra civile: 60 giorni, si chiude con mediazione di pace o dialogo con le fedi. Se scade distrugge due strutture o data center, fa decine di migliaia di morti e chi vince prende il potere (colpo di stato).
 - Simulazioni (3 semi): 1-11 cellule e 0-3 guerre civili per partita; gli esiti delle strategie non cambiano.
+
+## v50: i morti di un bivio prima degli effetti ritardati
+
+Il bot ha letto "fra 120 giorni ... circa 1.800 morti" come se i morti dell'apertura del valico venissero dopo: sono immediati. Nella riga di una scelta i morti ora vengono prima di "fra N giorni".
