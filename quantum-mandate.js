@@ -4429,7 +4429,8 @@ function renderSheet() {
     modes.map(m => '<button class="mode" role="radio" data-mode="' + m + '" aria-checked="' + (s.mode === m) + '"' + (modeAllowed(m) ? '' : ' disabled') + '>' +
       esc(t(m === 'puppet' && s.target !== 'world' && game.regions[s.target].aiRule ? 'mode.ai' : 'mode.' + m)) + ' <span class="num mcost">' + actionCost(game, { target: s.target, policyId: s.policyId, mode: m }) + ' · ' +
       t('act.daysShort', { n: actionDays({ target: s.target, policyId: s.policyId, mode: m }) }) + '</span></button>').join('') + '</div>' +
-    '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) +
+    modesOffLine(s, allowed, disc) +
+    '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) + escalateBlock(s) +
     '<section class="forecast"><h3>' + esc(t('act.forecast')) + '</h3>' +
     '<div class="chance"><span>' + esc(t(isWorld ? 'act.chanceAvg' : 'act.chance')) + '</span><strong class="num">' + esc(chance) + '</strong></div>' +
     '<div class="band" aria-hidden="true"><span class="band-fill" style="transform:translateX(' + (band[0] * 100).toFixed(1) + '%) scaleX(' + Math.max(0.01, band[1] - band[0]).toFixed(3) + ')"></span>' +
@@ -4454,9 +4455,22 @@ function renderSheet() {
     '<footer class="sheet-foot"><div class="costline"><span>' + esc(t('act.cost')) + '</span> <strong class="num">' +
     esc(t('act.costLine', { c: f.cost, h: fmtInt(game.compute) })) + '</strong> <span class="days-cost">' +
     esc(t(actionDays({ target: s.target, policyId: s.policyId, mode: s.mode }) === 1 ? 'act.daysOne' : 'act.days', { n: actionDays({ target: s.target, policyId: s.policyId, mode: s.mode }) })) + '</span>' +
-    (blockedMsg ? '<p class="blocked">' + esc(blockedMsg) + '</p>' : '') + '</div>' +
+    (ui.escalate && canEscalate(s) && escalateAffordable(s) ? ' <span class="days-cost">' + esc(t('act.costEsc', { c: actionCost(game, { target: s.target, policyId: s.policyId, mode: 'direct' }), d: actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' }) })) + '</span>' : '') +
+    (blockedMsg ? '<p class="blocked">' + esc(blockedMsg) + '</p>' : '') +
+    expiringLine(a, ui.escalate && canEscalate(s) ? Math.max(actionDays(a), actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' })) : actionDays(a)) + '</div>' +
     '<div class="foot-btns"><button class="btn" data-close>' + esc(t('act.cancel')) + '</button>' +
     '<button class="btn primary" data-confirm' + (f.blocked ? ' disabled' : '') + '>' + esc(t('act.confirm')) + '</button></div></footer></div>';
+}
+
+function escalateBlock(s) {
+  if (!canEscalate(s)) return '';
+  const ok = escalateAffordable(s);
+  const on = !!ui.escalate && ok;
+  const dc = actionCost(game, { target: s.target, policyId: s.policyId, mode: 'direct' });
+  const dd = actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' });
+  return '<div class="escalate"><button class="btn small-btn' + (on ? ' on' : '') + '" data-escalate aria-pressed="' + on + '"' + (ok ? '' : ' disabled') + '>' +
+    esc(t(on ? 'act.escalateOn' : 'act.escalateOff')) + '</button><p class="note small">' +
+    esc(ok ? t('act.escalateHelp', { a: fmtPct(isFinite(game.directOdds) ? game.directOdds : 1), c: dc, d: dd }) : t('act.escalateNo', { c: dc })) + '</p></div>';
 }
 
 // One line under the modes: why the prices are what they are here.
@@ -4542,15 +4556,80 @@ function spendDays(state, n) {
   for (let i = 0; i < n && !state.ended; i++) tickDay(state);
 }
 
+// "Advise, and impose if ignored": one decision instead of three. Only for advice to a connected region
+// whose policy can also be imposed; costs both, takes the longer of the two times.
+function canEscalate(s) {
+  if (!s || s.mode !== 'advice' || s.target === 'world') return false;
+  const r = game.regions[s.target];
+  if (!r.connected || r.puppet || r.aiRule) return false;
+  return sheetModes(s.target, POLICY[s.policyId]).indexOf('direct') >= 0;
+}
+function escalateAffordable(s) {
+  const adv = actionCost(game, { target: s.target, policyId: s.policyId, mode: 'advice' });
+  const dir = actionCost(game, { target: s.target, policyId: s.policyId, mode: 'direct' });
+  return game.compute >= adv + dir;
+}
+// Crises with deaths that expire before the action's days are over, and that this action does not answer.
+function expiringDuring(a, days) {
+  const f = forecastAction(game, a, false);
+  const answered = f.resolves || [];
+  const realm = a.target === 'world' ? null : realmOf(game, a.target);
+  return game.events.filter(ev => {
+    const def = EVENT[ev.eventId];
+    if (def.good || ev.deadline - game.day > days || ev.deadline < game.day) return false;
+    if (answered.indexOf(ev.eventId) >= 0 && (!realm || realm.indexOf(ev.regionId) >= 0)) return false;
+    return eventDeaths(game, ev).n >= 1;
+  }).sort((x, y) => x.deadline - y.deadline);
+}
+function expiringLine(a, days) {
+  const list = expiringDuring(a, days);
+  if (!list.length) return '';
+  return '<p class="small bad-line expiring">' + esc(t('act.expiring', { n: days, list: joinList(list.map(ev => t('act.expiringOne', {
+    event: tx(EVENT[ev.eventId].name), region: tx(REGION[ev.regionId].name), d: Math.max(0, ev.deadline - game.day),
+    dead: fmtDeaths(eventDeaths(game, ev).n) }))) })) + '</p>';
+}
+// Why a mode button is off: said in words under the buttons.
+function modesOffLine(s, allowed, disc) {
+  if (s.target !== 'world' && (game.regions[s.target].puppet || game.regions[s.target].aiRule)) return '';
+  if (disc) return '<p class="small muted">' + esc(t('act.modesDisc')) + '</p>';
+  const off = MODES.filter(m => allowed.indexOf(m) < 0).filter(m => !(s.target === 'world' && m === 'covert'));
+  if (!off.length) return '';
+  return '<p class="small muted">' + esc(t('act.modesOff', { policy: tx(POLICY[s.policyId].name), list: joinList(off.map(m => t('act.modeNo.' + m))) })) + '</p>';
+}
+
+// On a crisis card: how likely advice and an imposition are to work here, with the first answer that fits.
+function cardOdds(ev) {
+  const def = EVENT[ev.eventId];
+  const o = ownerOf(game, ev.regionId), r = game.regions[o];
+  if (!r || !r.connected || r.puppet || r.aiRule || !def.suggested) return '';
+  const pid = def.suggested.find(p => POLICY[p] && policyAvailable(game, o, POLICY[p]) && sheetModes(o, POLICY[p]).indexOf('advice') >= 0);
+  if (!pid) return '';
+  const f = forecastAction(game, { target: o, policyId: pid, mode: 'advice' }, false);
+  const adv = f.blur === 0 ? t('act.exact', { a: fmtPct(f.exact) }) : t('act.range', { a: fmtPct(f.lo), b: fmtPct(f.hi) });
+  const canDirect = sheetModes(o, POLICY[pid]).indexOf('direct') >= 0;
+  const dir = t('act.exact', { a: fmtPct(isFinite(game.directOdds) ? game.directOdds : 1) });
+  return '<p class="small">' + esc(t(canDirect ? 'card.odds' : 'card.oddsAdvice', { policy: tx(POLICY[pid].name), a: adv, b: dir })) + '</p>';
+}
+
 function confirmSheet() {
   const s = ui.sheet;
   if (!s) return;
   const a = { target: s.target, policyId: s.policyId, mode: s.mode, pick: s.pick };
   if (actionBlocked(game, a)) return;
-  const results = applyAction(game, a);
+  const esc8 = ui.escalate && canEscalate(s) && escalateAffordable(s);
+  let results = applyAction(game, a);
+  let days = actionDays(a);
+  if (esc8 && results && results[0] && !results[0].ok) {
+    const d = { target: s.target, policyId: s.policyId, mode: 'direct' };
+    if (!actionBlocked(game, d)) {
+      log(game, 'feed.escalated', { region: s.target, policy: s.policyId }, 'warn');
+      results = applyAction(game, d);
+      days = Math.max(days, actionDays(d));
+    }
+  }
   closeModal();
   const evBefore = game.events.map(e => e.uid);
-  spendDays(game, actionDays(a));
+  spendDays(game, days);
   // crises born while you were busy: stop, so they are seen before more time goes by
   if (game.events.some(e => evBefore.indexOf(e.uid) < 0) && !game.paused) { game.paused = true; ui.resumeAfterModal = false; }
   if (results && s.target !== 'world') {
@@ -4853,7 +4932,7 @@ function renderCard() {
   const regionId = ev ? ev.regionId : c.regionId;
   const where = regionId ? tx(REGION[regionId].name) : t('events.global');
   const body = $('#card-body');
-  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed', ev && ev.backed != null ? ev.backed : '', ev && ev.handsOff ? 'h' : '', def && def.choice ? def.choice.map(o => optionAvailable(game, o)).join() : ''].join('|');
+  const key = [lang, ev ? cardOdds(ev) : '', c.uid || c.eventId, ev ? 'open' : 'closed', ev && ev.backed != null ? ev.backed : '', ev && ev.handsOff ? 'h' : '', def && def.choice ? def.choice.map(o => optionAvailable(game, o)).join() : ''].join('|');
   if (body.getAttribute('data-key') !== key) {
     body.setAttribute('data-key', key);
     const ignore = def.ignore ? deltaList(def.ignore) : [];
@@ -4910,7 +4989,7 @@ function renderCard() {
       artBlock('event-' + def.id) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
       '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
-      (ev ? (contest || def.id === 'cession' || !def.suggested.length ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>') +
+      (ev ? (contest || def.id === 'cession' || !def.suggested.length ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>' + cardOdds(ev)) +
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
       (ev && def.id === 'reconnectAsk' ? '<button class="btn primary" data-accept-back>' + esc(t('card.acceptBack')) + '</button>' : '') +
@@ -5222,6 +5301,7 @@ function onClick(e) {
       return;
     }
     if (d.confirm !== undefined) { confirmSheet(); return; }
+    if (d.escalate !== undefined && !el.disabled) { ui.escalate = !ui.escalate; renderSheet(); return; }
   }
   if (d.dilemma) { chooseDilemma(d.dilemma, false); return; }
   if (d.dilemmaAll) { chooseDilemma(d.dilemmaAll, true); return; }

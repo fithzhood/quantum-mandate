@@ -567,3 +567,8 @@ body[data-tab="events"] .pane-region { display: none; }
 .outlets .btn.armed { background: #6b2a24; color: #fff; }
 .faiths-foot { display: flex; justify-content: flex-end; margin: 16px 0 4px; }
 .sheet-head .answers { display: block; margin-top: 2px; }
+
+/* advise, and impose if ignored */
+.escalate { margin: 10px 0 4px; }
+.escalate .btn.on { background: var(--accent, #4fc3dc); color: #0c141a; }
+.sheet-foot .expiring { margin: 6px 0 0; }

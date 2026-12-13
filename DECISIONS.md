@@ -424,3 +424,11 @@ Chiesto da Luca: se in un paese le scelte o le non scelte dell'IA causano troppi
 ## v50: i morti di un bivio prima degli effetti ritardati
 
 Il bot ha letto "fra 120 giorni ... circa 1.800 morti" come se i morti dell'apertura del valico venissero dopo: sono immediati. Nella riga di una scelta i morti ora vengono prima di "fra N giorni".
+
+## v51: le tre cose che il bot cambierebbe
+
+Alla domanda "cosa cambieresti" il bot ha indicato tre punti; valutati e fatti tutti e tre.
+- Consiglia, e se lo ignorano imponi (gli importa molto). Il ciclo consiglio ignorato, secondo consiglio, imposizione era l'80% del suo tempo. Nella scheda, con la modalità Consiglio, un interruttore "Se lo ignorano, imponi": una decisione sola, paga tutte e due le azioni, ma il tempo è quello dell'imposizione (9 giorni) e non la somma. Probabilità e costi restano quelli di sempre: toglie clic, non cambia l'equilibrio. La scelta resta accesa da una scheda all'altra.
+- Sulla carta di una crisi, le probabilità qui: "Qui, con Aiuti alimentari: consiglio 26–50%, imposizione 100%", con la prima risposta che si può consigliare.
+- Avviso sulla conferma (gli importa molto): "Mentre agisci (9 giorni) scadono: Alluvione (Stati Uniti) fra 5 g, circa 2.900 morti", per le crisi con morti che scadono prima della fine e che l'azione non chiude. Nasce dall'alluvione di Miramar persa mentre imponeva altrove; con il lutto quell'errore pesa di più. Meglio prima che un riepilogo dopo.
+- Pulsanti spenti spiegati (gli importa abbastanza): sotto le modalità una riga dice quali non valgono per quella politica ("Dialogo con le fedi: non si impone, si può solo chiedere") o che la regione è scollegata.
