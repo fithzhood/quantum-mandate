@@ -303,3 +303,10 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 ## v32: scheda delle fedi più sicura
 
 - Il bot ha eseguito "Limita il culto" senza volerlo: la carta della grande impresa stava sotto la scheda e il clic su "Chiudi" è caduto sull'iniziativa. Ora: le iniziative dure e nascoste chiedono un secondo clic ("Conferma: ..."); in fondo alla scheda c'è "Chiudi la scheda"; quando arriva una carta la scheda si chiude, senza far ripartire il tempo.
+
+## v33: le azioni dirette possono fallire
+
+- Prima erano certe, ed erano la mossa dominante (lo ha notato anche il bot: "modalità pompiere"). Ora la probabilità (state.directOdds) parte da 100%, scende di 1 punto a ogni azione diretta riuscita (i governi imparano a resistere) e risale di 1 a ogni fallimento: da sola tende verso il 50%. Minimo 5%.
+- Il fallimento costa sempre il 90% del calcolo che resta dopo aver pagato l'azione (CONFIG.directFailLoss), su richiesta di Luca: all'inizio avevo scritto conseguenze diverse per tipo di azione, poi sostituite da questa regola unica.
+- Un'azione diretta sul mondo intero conta come una sola: la probabilità si sposta di un punto in base a quante regioni riescono (maggioranza), e la perdita del 90% scatta una volta se almeno una regione fallisce.
+- Il foglio d'azione mostra la probabilità, quanto calcolo si perderebbe e la regola; il pannello Mondo ha la barra "Azioni dirette: probabilità".

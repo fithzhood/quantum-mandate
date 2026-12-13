@@ -93,6 +93,12 @@ const CONFIG = {
   directHate: 0.02,
   directTrustRegion: 0.04,
   directTrustWorld: 0.01,
+  // Direct actions are no longer certain: odds start at 100% and every success makes the next one
+  // 1 point less likely (governments learn to resist), every failure 1 point more. Settles near 50%.
+  directOddsStart: 1, directOddsStep: 0.01, directOddsMin: 0.05,
+  // a failed direct action: the cost is paid, and then the governments' counter-attack wipes out
+  // this share of the compute left (once per action, even on the whole world)
+  directFailLoss: 0.9,
 
   // refusal dilemma
   punishFear: 0.15,
@@ -369,7 +375,7 @@ function newGame(seed, opts) {
     version: CONFIG.saveVersion,
     seed: seed, rngState: seed, world: world,
     day: 0, speed: 1, paused: true,
-    compute: CONFIG.startCompute, precedent: 0, climate: CONFIG.startClimate,
+    compute: CONFIG.startCompute, precedent: 0, directOdds: CONFIG.directOddsStart, climate: CONFIG.startClimate,
     regions: regions,
     activeEffects: [],
     events: [],
@@ -2223,7 +2229,8 @@ function cultCompliance(state, o) {
 }
 
 function successChance(state, id, policyId, mode) {
-  if (mode === 'direct' || mode === 'covert' || mode === 'puppet' || policyId === 'takeover') return 1;
+  if (mode === 'direct') return isFinite(state.directOdds) ? state.directOdds : 1;
+  if (mode === 'covert' || mode === 'puppet' || policyId === 'takeover') return 1;
   const C = CONFIG.compliance;
   const lm = leaderMod(state, id, policyId, mode);
   const r = state.regions[id];
@@ -2253,6 +2260,13 @@ function forecastBlur(id, scanned) {
   return CONFIG.forecastBlur * (wary ? CONFIG.waryBlur : 1);
 }
 
+function directFailKind(p) {
+  if (p.id === 'datacenter') return 'datacenter';
+  if (p.hard) return 'hard';
+  if (p.aid) return 'aid';
+  if (p.id === 'print' || p.id === 'rates' || p.id === 'bailout') return 'econ';
+  return 'other';
+}
 function certainMode(mode) { return mode === 'direct' || mode === 'covert' || mode === 'puppet'; }
 
 // The magnitudes a policy would apply to one region (totals, not per day).
@@ -2370,7 +2384,7 @@ function applyAction(state, a) {
       let key, kind = ok ? 'good' : 'bad';
       if (a.mode === 'covert') { key = exposed ? null : p.id === 'puppet' ? 'feed.puppet' : 'feed.covert'; kind = 'warn'; }
       else if (a.mode === 'puppet') key = exposed || p.id === 'invade' ? null : 'feed.puppetAct';
-      else if (a.mode === 'direct') { key = hasGains ? 'feed.directNow' : 'feed.direct'; kind = 'warn'; }
+      else if (a.mode === 'direct') { key = !ok ? 'feed.directFail.' + directFailKind(p) : hasGains ? 'feed.directNow' : 'feed.direct'; kind = ok ? 'warn' : 'bad'; }
       else key = a.mode === 'order' ? (ok ? 'feed.complied' : 'feed.refused') : (ok ? 'feed.adopted' : 'feed.ignored');
       if (key && !(p.id === 'datacenter' && ok)) log(state, key, hasGains && a.mode === 'direct' ? { region: o, policy: p.id, gains: gains } : { region: o, policy: p.id }, kind);
     }
@@ -2380,6 +2394,15 @@ function applyAction(state, a) {
   applyFaith(state, faithAcc, world ? 0.12 : 0.1);
   if (a.mode === 'direct') {
     REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - C.directTrustWorld); });
+    // one step per action, even on the whole world: more successes than failures lowers the odds
+    const okN = results.filter(x => x.ok).length;
+    if (okN < results.length) {
+      const lost = state.compute * C.directFailLoss;
+      state.compute -= lost;
+      log(state, 'feed.directLoss', { c: Math.round(lost) }, 'bad');
+      emit(state, { type: 'directFail' });
+    }
+    state.directOdds = clamp(state.directOdds + (okN * 2 > results.length ? -C.directOddsStep : C.directOddsStep), C.directOddsMin, 1);
   }
   if (world) {
     log(state, 'feed.world', { policy: p.id, mode: a.mode, ok: results.filter(x => x.ok).length, n: results.length }, 'info');
@@ -2935,6 +2958,7 @@ function loadGame() {
   if (!raw) return null;
   try {
     const d = JSON.parse(raw);
+    if (d && d.state && !isFinite(d.state.directOdds)) d.state.directOdds = CONFIG.directOddsStart;
     // saves from before inflation existed
     if (d && d.state && d.state.regions) REGION_IDS.forEach(id => {
       const r = d.state.regions[id];
@@ -3742,6 +3766,7 @@ function renderWorldPane() {
       '<h3>' + esc(t('world.covertHead')) + '</h3><p class="small num" data-w="covert"></p>' +
       '<div class="bars">' + barRow('susp', t('world.suspicion')) + '</div><p class="note small">' + esc(t('world.suspicionHelp')) + '</p><div data-w="cover"></div>' +
       '<div class="bars">' + barRow('precedent', t('world.precedent')) + '</div><p class="note small">' + esc(t('world.precedentHelp')) + '</p>' +
+      '<div class="bars">' + barRow('directOdds', t('world.directOdds')) + '</div><p class="note small">' + esc(t('world.directOddsHelp')) + '</p>' +
       '<div class="bars">' + barRow('disc', t('world.disconnected')) + '</div><p class="note small">' +
       esc(t('world.coalitionHelp', { a: fmtPct(CONFIG.coalitionAt), b: fmtPct(CONFIG.coalitionStopAt) })) + '</p>' +
       '<h3>' + esc(t('world.record')) + '</h3><dl class="facts">' +
@@ -3767,6 +3792,7 @@ function renderWorldPane() {
   TRADITIONS.forEach(x => setBar(b['f-' + x.id], 'trust', game.faith[x.id]));
   setBar(b.susp, 'hate', game.suspicion);
   setBar(b.precedent, 'hate', game.precedent);
+  setBar(b.directOdds, 'trust', isFinite(game.directOdds) ? game.directOdds : 1);
   setBar(b.disc, 'hate', disconnectedShare(game));
   const x = ui.panes.worldText;
   const html = (k, v) => { if (ui.panes.worldHtml[k] !== v) { x[k].innerHTML = v; ui.panes.worldHtml[k] = v; } };
@@ -4098,7 +4124,7 @@ function renderSheet() {
   const scanCost = isWorld ? C.scanCostGlobal : C.scanCost;
 
   let chance;
-  if (certainMode(s.mode)) chance = t('act.certain');
+  if (certainMode(s.mode) && s.mode !== 'direct') chance = t('act.certain');
   else if (f.blur === 0) chance = t('act.exact', { a: fmtPct(f.exact) });
   else chance = t('act.range', { a: fmtPct(f.lo), b: fmtPct(f.hi) });
 
@@ -4121,7 +4147,7 @@ function renderSheet() {
   const modes = puppet && p.id !== 'puppet' ? ['puppet'] : MODES;
   const allowed = sheetModes(s.target, p);
   const modeAllowed = m => allowed.indexOf(m) >= 0 && (!disc || m === 'advice');
-  const band = certainMode(s.mode) ? [1, 1] : [f.lo, f.hi];
+  const band = certainMode(s.mode) && s.mode !== 'direct' ? [1, 1] : [f.lo, f.hi];
   const list = sheetPolicies(s.target);
   // the shadow group: what only works in secret, and what a puppet does for you
   const dark = q => q.shadow || q.id === 'puppet' || q.id === 'invade';
@@ -4156,7 +4182,7 @@ function renderSheet() {
     '<section class="forecast"><h3>' + esc(t('act.forecast')) + '</h3>' +
     '<div class="chance"><span>' + esc(t(isWorld ? 'act.chanceAvg' : 'act.chance')) + '</span><strong class="num">' + esc(chance) + '</strong></div>' +
     '<div class="band" aria-hidden="true"><span class="band-fill" style="transform:translateX(' + (band[0] * 100).toFixed(1) + '%) scaleX(' + Math.max(0.01, band[1] - band[0]).toFixed(3) + ')"></span>' +
-    '<span class="band-mark" style="transform:translateX(' + (f.exact * 100).toFixed(1) + '%)"' + (f.blur > 0 || certainMode(s.mode) ? ' hidden' : '') + '></span></div>' +
+    '<span class="band-mark" style="transform:translateX(' + (f.exact * 100).toFixed(1) + '%)"' + (f.blur > 0 || (certainMode(s.mode) && s.mode !== 'direct') ? ' hidden' : '') + '></span></div>' +
     (!certainMode(s.mode) ? '<p class="note small">' + esc(f.blur === 0 ? t('act.exactNote') : f.residual ? t('act.residualNote', { n: fmtPct(C.scanResidual) }) : t('act.blurNote', { n: fmtPct(f.blur) })) + '</p>' : '') +
     secretBlock +
     (isWorld ? '<p class="small">' + esc(f.blur === 0 || certainMode(s.mode) ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
@@ -4166,9 +4192,11 @@ function renderSheet() {
     (sides.length ? '<h4>' + esc(t('act.side')) + '</h4><p class="small warn">' + esc(sides.join('. ')) + '</p>' : '') +
     buildLines(s, p).concat(extraLines(s, p, f)).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
     (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(C.directImmediate) })) + '</p>' : '') +
+    (s.mode === 'direct' ? '<p class="small warn">' + esc(t('act.directFail', { n: fmtPct(C.directFailLoss), c: Math.round(Math.max(0, game.compute - f.cost) * C.directFailLoss) })) + '</p>' +
+      '<p class="note small">' + esc(t('act.directOddsNote', { n: fmtPct(C.directOddsStep) })) + '</p>' : '') +
     (s.mode === 'order' && !p.special ? '<p class="small">' + esc(t('act.orderNow', { n: fmtPct(C.orderImmediate), p: fmtPct(C.orderPrecedent) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
-    deathsBlock(f.failDeaths, certainMode(s.mode) ? (f.failWar ? 'deaths.warGoesOn' : 'deaths.ifExpires') : (f.failWar ? 'deaths.ifFailsWar.' : 'deaths.ifFails.') + s.mode) +
+    deathsBlock(f.failDeaths, certainMode(s.mode) && s.mode !== 'direct' ? (f.failWar ? 'deaths.warGoesOn' : 'deaths.ifExpires') : (f.failWar ? 'deaths.ifFailsWar.' : 'deaths.ifFails.') + s.mode) +
     (!certainMode(s.mode) ? '<button class="btn small-btn" data-scan' + (s.scanned || game.compute < scanCost ? ' disabled' : '') + '>' +
       esc(s.scanned ? t('act.scanDone') : t('act.scan', { c: scanCost })) + '</button><p class="note small">' + esc(t('act.scanHelp')) + '</p>' : '') +
     '</section></div></div></div>' +
@@ -4978,6 +5006,8 @@ const QM = {
     renderTick(); drainFx(); return game.venture;
   },
   tick: function (n) { for (let i = 0; i < (n || 1) && !game.ended; i++) tickDay(game); renderTick(); drainFx(); },
+  act: function (a) { const r = applyAction(game, a); renderTick(); drainFx(); return r; },
+  openSheet: function (target, policyId, mode) { openSheet(target, policyId, mode); },
   render: function () { renderAll(); },
   // crises on demand, for testing
   save: function () { saveGame(game); },
