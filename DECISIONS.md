@@ -444,3 +444,7 @@ Dalla rassegna delle schede fatta dal bot.
 - Accanto alla legenda, la media del mondo per quella scheda, "media per abitanti". Sulla fiducia in alto, un title che dice che è pesata per abitanti: il bot non capiva perché 63 se quasi tutte le regioni stanno fra 42 e 61.
 - Inflazione: il bot non la usava perché "nessuna scelta la muove". Controllato: "Alzare i tassi" la toglie di 18 punti, ma sotto 30 non fa danno, e nel suo mondo sta fra 13 e 24: ignorarla era giusto. Mancava che la soglia fosse scritta: nella scheda Inflazione, "sopra 30 toglie cibo, felicità e pace".
 - Paura sempre a zero: dipende dal suo stile (non impone quasi mai). Nessun cambio.
+
+## v54: il clima si può difendere, e ora lo si legge
+
+Intervista al bot (17 ago 2046). "Se lo ignorano, imponi" è "il cambio che più ha migliorato il ritmo della partita". La legenda relativa lo aiuta. L'avviso delle crisi che scadono non è ancora servito. Come unica aggiunta chiede uno strumento per il clima, "l'unico obiettivo che scende ogni anno". Lo strumento c'era già: la Riforma energetica consigliata al mondo intero vale +6 punti di clima per circa 96 di calcolo, quasi cinque anni di calo (1,3 punti l'anno); ci sono poi gli impianti rinnovabili e la fusione. Il difetto era che non si vedeva: nella scheda Mondo, sotto le medie, una riga dice quanto scende il clima da solo e che cosa lo alza, con i numeri calcolati sulla partita.

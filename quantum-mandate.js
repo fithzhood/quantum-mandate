@@ -3999,6 +3999,7 @@ function renderWorldPane() {
       '<p class="meta" data-w="remaining"></p>' +
       '<div class="bars">' + barRow('climate', t('ind.climate')) + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       '<p class="note small">' + esc(t('world.averages')) + '</p>' +
+      '<p class="small" data-w="climateHow"></p>' +
       '<p class="small trust-why" data-w="trustWhy"></p>' +
       '<div class="pane-actions"><button class="btn primary" data-act="world">' + esc(t('world.act')) + '</button></div>' +
       '<h3>' + esc(t('world.objectives')) + '</h3><div class="bars">' + SCORE_KEYS.map(k => barRow('s-' + k, t('score.' + k))).join('') + '</div>' +
@@ -4056,6 +4057,15 @@ function renderWorldPane() {
   const html = (k, v) => { if (ui.panes.worldHtml[k] !== v) { x[k].innerHTML = v; ui.panes.worldHtml[k] = v; } };
   x.remaining.textContent = t('world.remaining', { n: fmtInt(CONFIG.totalDays - game.day) });
   x.trustWhy.textContent = trustWhyText(game);
+  // what the climate does by itself, and the tools that raise it (asked for by the playtest: it looked untouchable)
+  const ck = lang + Math.floor(game.day / 30) + (game.fusionDay != null);
+  if (x.climateHow.dataset.k !== ck) {
+    x.climateHow.dataset.k = ck;
+    const fe = forecastAction(game, { target: 'world', policyId: 'energy', mode: 'advice' }, false);
+    const down = CONFIG.climateDecline * 365 * (game.fusionDay != null ? CONFIG.fusionDecline : 1) * 100;
+    x.climateHow.textContent = t('world.climateHow', { d: down.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }),
+      a: Math.round((fe.effects.climate || 0) * 100), c: fe.cost });
+  }
   html('choices', researchSection(game) + insuranceSection(game));
   x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), c: fmtInt(computeCap(game)), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
