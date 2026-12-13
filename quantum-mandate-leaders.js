@@ -234,12 +234,12 @@ POLICIES.push(
   { id: 'takeover', special: true, regionOnly: true, modes: ['order'], baseCost: 40, burden: 0, duration: 0,
     effects: {},
     name: { it: 'Accetta il governo', en: 'Accept the government' },
-    desc: { it: 'Governi tu, alla luce del sole. Da quel giorno qui ogni decisione passa e costa come un consiglio, senza rischio di scoperta. Il resto del mondo ha un po’ più paura, e se la regione si stanca di te insorge.', en: 'You govern, openly. From then on every decision here goes through and costs as much as advice, with no risk of exposure. The rest of the world is a little more afraid, and if the region tires of you it rises.' } }
+    desc: { it: 'Il capo di stato ti cede il governo e governi tu, alla luce del sole. Da quel giorno qui non ci sono più consigli, ordini, imposizioni o azioni di nascosto: solo decisioni tue, che passano sempre a piena forza e costano come un consiglio, senza rischio di scoperta. Il resto del mondo ha un po’ più paura, e se la regione si stanca di te (odio sopra 45 o felicità sotto 40) insorge e torna a votare.', en: 'The head of state hands you the government and you govern, openly. From then on there is no more advice, no orders, no direct or covert action here: only your own decisions, which always go through at full strength and cost as much as advice, with no risk of exposure. The rest of the world is a little more afraid, and if the region tires of you (hate above 45 or happiness below 40) it rises and votes again.' } }
 );
 
 // ------------------------------------------------------------------ strings
 Object.assign(STRINGS.it, {
-  'act.regimeCost': 'Forma di governo: {regime}. Rispetto al prezzo base: consigli ×{advice}, ordini ×{order}, azione diretta ×{direct}, di nascosto ×{covert}.',
+  'act.regimeCost': 'Forma di governo: {regime}. Rispetto al prezzo base: consigli ×{advice}, ordini ×{order}, imposizione ×{direct}, di nascosto ×{covert}.',
   'act.regimeWorld': 'Su tutto il mondo il prezzo è la media dei governi collegati.',
   'regime.by.coup': 'con un colpo di stato', 'regime.by.revolt': 'con una rivoluzione', 'regime.by.change': 'con il nuovo capo',
   'regime.by.selfcoup': 'per decreto, senza più elezioni', 'regime.by.reform': 'con una riforma della costituzione', 'regime.by.opening': 'aprendo alle elezioni libere', 'regime.by.transition': 'con una transizione concordata', 'regime.by.faith': 'con il clero al potere',
@@ -331,7 +331,7 @@ Object.assign(STRINGS.it, {
   'end.coups': 'Colpi di stato'
 });
 Object.assign(STRINGS.en, {
-  'act.regimeCost': 'Form of government: {regime}. Against the base price: advice ×{advice}, orders ×{order}, direct action ×{direct}, covert ×{covert}.',
+  'act.regimeCost': 'Form of government: {regime}. Against the base price: advice ×{advice}, orders ×{order}, imposition ×{direct}, covert ×{covert}.',
   'act.regimeWorld': 'Over the whole world the price is the average of the connected governments.',
   'regime.by.coup': 'through a coup', 'regime.by.revolt': 'through a revolution', 'regime.by.change': 'with the new leader',
   'regime.by.selfcoup': 'by decree, with no more elections', 'regime.by.reform': 'through a constitutional reform', 'regime.by.opening': 'opening up to free elections', 'regime.by.transition': 'through an agreed transition', 'regime.by.faith': 'with the clergy in power',

@@ -340,3 +340,13 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 
 - Il bot ha mandato due volte un'azione alla regione sbagliata: aveva scelto una regione sulla mappa, ma era aperta la carta di un evento altrove, e "Rispondi" apriva il foglio per la regione della carta.
 - Ora: scegliere sulla mappa una regione diversa da quella della carta aperta chiude la carta (l'evento resta nell'elenco; le carte fisse, culto e data center chiuso, restano). Il pulsante della carta dice dove agisci ("Rispondi: Cina"). Il foglio d'azione aperto da una carta dice sotto il bersaglio a che cosa risponde ("In risposta a: Sciopero generale").
+
+## v39: ogni leader ha un prezzo per cederti il governo
+
+- Ogni capo di stato ha una soglia di fiducia e una di paura, misurate nella sua regione: se una delle due è raggiunta, è disposto a cederti il governo. La personalità fissa la soglia (CONFIG.leaders.cede), ogni persona la sposta fino a 6 punti in su o in giù:
+  - Entusiasta dell'IA: fiducia 40 o paura 60. Pragmatico: 62 o 55. Riformatore: 58 o 75. Mediatore: 62 o 72. Cleptocrate: 70 o 42 (si vende alla paura). Populista: 80 o 55.
+  - Sovranista: solo per paura, 60. Guerrafondaio: paura 75. Paranoico: paura 50. Fanatico religioso: mai.
+- La scheda del leader lo dice ("Ti cede il governo con fiducia da 65 o paura da 36"); il pannello Regione avvisa quando una soglia è raggiunta, e fra le azioni compare "Accetta il governo" (prima solo mentre era aperta la carta dell'offerta dell'entusiasta, che resta). La descrizione spiega che dopo non ci sono più consigli, ordini, azioni dirette o nascoste: solo decisioni, sempre a piena forza, al prezzo di un consiglio.
+- Nel foglio d'azione di una regione governata dall'IA l'unica modalità si chiama "Decisione" (non più "Governo fantoccio"), e sparisce il riquadro del rischio di scoperta, che lì non esiste: le decisioni non alzano nemmeno il sospetto.
+- La paura diventa una strada per prendere il potere: le azioni dure alzano la paura, e un cleptocrate o un paranoico cedono presto. Il prezzo resta la regola esistente: se l'odio supera 45 o la felicità scende sotto 40, la regione governata insorge.
+- "Azione diretta" si chiama ora "Imposizione" ("Direct action" → "Imposition"), in tutti i testi: è quello che fa, scavalcare il governo locale. Le chiavi interne restano `direct`.

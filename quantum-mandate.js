@@ -87,7 +87,7 @@ const CONFIG = {
   adviceTrust: 0.02,
   resolveTrust: 0.08,          // region that sees a crisis handled
   resolveTrustWorld: 0.004,     // everyone else hears about it
-  directImmediate: 0.4,        // share of a direct action's gains that lands at once
+  directImmediate: 0.4,        // share of an imposition's gains that lands at once
   orderImmediate: 0.25,        // an order obeyed works fast: this share lands at once
   orderPrecedent: 0.015,       // each order obeyed lowers the precedent: obeying becomes a habit
   directFear: 0.08,
@@ -233,7 +233,11 @@ const CONFIG = {
     // what a vote leaves behind: happiness at home, and in the neighbours
     voteFav: 0.03, voteUpset: 0.03, voteNearDanger: 0.02, voteNearCalm: 0.01,
     aiRevolt: 0.004, aiRevoltHate: 0.45,    // a region you govern rises when hate passes this or happiness falls under revoltHappy
-    cedeTrust: 0.4,               // v37: from 0.6
+    cedeTrust: 0.4,               // the enthusiast's offer card (v37); thresholds per personality below
+    cede: { technophile: { trust: 0.4, fear: 0.6 }, pragmatic: { trust: 0.62, fear: 0.55 }, reformer: { trust: 0.58, fear: 0.75 },
+      mediator: { trust: 0.62, fear: 0.72 }, kleptocrat: { trust: 0.7, fear: 0.42 }, populist: { trust: 0.8, fear: 0.55 },
+      sovereign: { trust: null, fear: 0.6 }, warmonger: { trust: null, fear: 0.75 }, paranoid: { trust: null, fear: 0.5 }, zealot: { trust: null, fear: null } },
+    cedeJitter: 0.06,             // each person shifts the thresholds by up to this much               // v37: from 0.6
     repressDeaths: 4, repressHit: { peace: -0.06, happiness: -0.03, fear: 0.05 }, repressFaith: 0.04,
     purgeDeaths: 2, purgeHit: { fear: 0.08, happiness: -0.04, trust: -0.06 },
     accidentWorld: 0.08, accidentHate: 0.15,
@@ -1717,7 +1721,8 @@ function leaderAct(state, o, L, act) {
     log(state, 'feed.leaderPurge', { region: o, leader: leaderRef(L), dead: Math.round(dead.n), n: Math.round(-C.purgeHit.trust * 100) }, 'bad');
     emit(state, { type: 'crisis', eventId: 'purge', regionId: o });
   } else if (act === 'cede') {
-    if (realmAvg(state, o, false).trust < C.cedeTrust || r.puppet) return;
+    const ct = leaderCede(L).trust;
+    if (ct == null || realmAvg(state, o, false).trust < ct || r.puppet) return;
     if (state.events.some(ev => ev.eventId === 'cession' && ev.regionId === o)) return;
     spawnEvent(state, EVENT.cession, o);
   }
@@ -1777,9 +1782,10 @@ function suspicionAfter(state, mode) {
 // Returns true when the operation is found out.
 function secretRoll(state, o, p, mode, actor) {
   const who = actor || o;
+  // where you govern openly there is nothing to find out, and nothing to suspect
+  if (mode === 'puppet' && state.regions[who].aiRule) return false;
   const chance = detectChance(state, who, p, mode);
   state.suspicion = suspicionAfter(state, mode);
-  if (mode === 'puppet' && state.regions[who].aiRule) return false;
   if (rand(state) >= chance) return false;
   if (mode === 'puppet') puppetFall(state, who);
   else exposeOp(state, o, p);
@@ -2228,7 +2234,7 @@ function policyAvailable(state, target, p) {
   if (p.id === 'puppet') return !r.puppet && !r.aiRule;
   if (p.id === 'rigged') { const sc = openSuccession(state, target); return !!sc && !sc.handsOff; }
   if (p.id === 'accident') return !!r.leader && !r.puppet && !r.aiRule && !openSuccession(state, target);
-  if (p.id === 'takeover') return state.events.some(ev => ev.eventId === 'cession' && ev.regionId === target);
+  if (p.id === 'takeover') return takeoverReady(state, target);
   if (p.id === 'invade') return !r.puppet && !warOf(state, target) && !!puppetAttacker(state, target);
   return true;
 }
@@ -2243,6 +2249,30 @@ function actionTargets(state, a) {
 }
 
 // The form of government of the owner: an AI government counts as 'ai'.
+// Every leader has a level of trust, or of fear, at which they hand you the government: the
+// personality sets it (CONFIG.leaders.cede), each person shifts it a little. null: never for that reason.
+function leaderCede(L) {
+  const base = CONFIG.leaders.cede[L.pers] || { trust: 0.65, fear: 0.6 };
+  const key = String(L.uid || L.name || '');
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  const j = CONFIG.leaders.cedeJitter;
+  const jt = ((h % 1000) / 1000 * 2 - 1) * j, jf = ((Math.floor(h / 1000) % 1000) / 1000 * 2 - 1) * j;
+  return { trust: base.trust == null ? null : Math.round((base.trust + jt) * 100) / 100, fear: base.fear == null ? null : Math.round((base.fear + jf) * 100) / 100 };
+}
+// why a leader would hand over now: 'trust', 'fear', 'offer' (their card is open) or null
+function takeoverWhy(state, o) {
+  const r = state.regions[o];
+  if (!r || !r.connected || r.puppet || r.aiRule) return null;
+  if (state.events.some(ev => ev.eventId === 'cession' && ev.regionId === o)) return 'offer';
+  const L = r.leader;
+  if (!L || L.puppet) return null;
+  const c = leaderCede(L), v = realmAvg(state, o, false);
+  if (c.trust != null && v.trust >= c.trust) return 'trust';
+  if (c.fear != null && v.fear >= c.fear) return 'fear';
+  return null;
+}
+function takeoverReady(state, o) { return !!takeoverWhy(state, o); }
 function regimeOf(state, o) { const r = state.regions[o]; return r.aiRule ? 'ai' : (r.regime || 'demo'); }
 function regimeFactor(state, o, mode) {
   const row = CONFIG.regimeCost[regimeOf(state, o)];
@@ -3549,7 +3579,11 @@ function leaderFx(L) {
   if (P.truce) out.push(t('leader.truce', { n: Math.round(P.truce * 100) }));
   if (P.aidCut) out.push(t('leader.aid', { n: Math.round((1 - P.aidCut) * 100) }));
   if (P.drift) out.push(t('leader.drift', { list: Object.keys(P.drift).map(k => t('leader.drift.' + k) + ' ' + pctSigned(P.drift[k])).join(', ') }));
-  if (P.acts) for (const a in P.acts) out.push(t('leader.act.' + a, { n: a === 'cede' ? fmtPct(CONFIG.leaders.cedeTrust) : P.acts[a] }));
+  if (P.acts) for (const a in P.acts) if (a !== 'cede') out.push(t('leader.act.' + a, { n: P.acts[a] }));
+  const c = leaderCede(L), cl = [];
+  if (c.trust != null) cl.push(t('leader.cedeTrust', { n: Math.round(c.trust * 100) }));
+  if (c.fear != null) cl.push(t('leader.cedeFear', { n: Math.round(c.fear * 100) }));
+  out.push(cl.length ? t('leader.cedes', { list: cl.join(lang === 'it' ? ' o ' : ' or ') }) : t('leader.cedesNever'));
   return out;
 }
 function leaderHead(L, extra) {
@@ -3622,7 +3656,7 @@ function renderRegionPane() {
   const evs = game.events.filter(ev => lands.indexOf(ev.regionId) >= 0);
   const dcs = realmDataCenters(game, id);
   const L0 = r.leader, sc0 = openSuccession(game, id);
-  const key = [lang, id, r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const key = [lang, id, takeoverWhy(game, id), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     const shares = realmFaith(game, id);
@@ -3639,6 +3673,7 @@ function renderRegionPane() {
       '<div class="bars">' + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       refusalNote(id) +
       '<div class="dyn" data-dyn></div>' +
+      (takeoverReady(game, id) ? '<p class="small good">' + esc(t('region.takeoverReady.' + takeoverWhy(game, id))) + '</p>' : '') +
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
       structSection(r) +
@@ -4201,6 +4236,7 @@ function renderSheet() {
   const disc = s.target !== 'world' && !game.regions[s.target].connected;
   const isWorld = s.target === 'world';
   const puppet = !isWorld && game.regions[s.target].puppet;
+  const aiRuled = !isWorld && game.regions[s.target].aiRule;
   const secret = s.mode === 'covert' || s.mode === 'puppet';
   const targetName = isWorld ? t('act.world') : tx(REGION[s.target].name);
   const targetSub = isWorld ? t('act.worldCount', { n: f.n }) : '';
@@ -4227,7 +4263,7 @@ function renderSheet() {
     sides.push(t('act.worldRefusals', { n: Math.round(f.n * (1 - f.exact)), m: f.n, p: fmtPct(C.adviceNag), d: C.refuseWindow }));
   }
   const blockedMsg = f.blocked ? t(f.blocked.key, f.blocked.vars) : '';
-  const modes = puppet && p.id !== 'puppet' ? ['puppet'] : MODES;
+  const modes = (puppet || aiRuled) && p.id !== 'puppet' ? ['puppet'] : MODES;
   const allowed = sheetModes(s.target, p);
   const modeAllowed = m => allowed.indexOf(m) >= 0 && (!disc || m === 'advice');
   const band = certainMode(s.mode) && s.mode !== 'direct' ? [1, 1] : [f.lo, f.hi];
@@ -4237,14 +4273,14 @@ function renderSheet() {
   const plain = list.filter(q => !dark(q)), shadow = list.filter(dark);
 
   let secretBlock = '';
-  if (secret && !isWorld) {
+  if (secret && !isWorld && !aiRuled) {
     secretBlock = '<div class="chance risk"><span>' + esc(t('act.risk')) + '</span><strong class="num">' + fmtPct(f.risk) + '%</strong></div>' +
       '<p class="note small">' + esc(t('act.riskNote', { a: fmtPct(game.suspicion), b: fmtPct(f.suspAfter) })) + '</p>' +
       '<p class="small warn">' + esc(s.mode === 'puppet'
         ? t('act.ifPuppetFalls', { a: fmtPct(C.puppetFallTrust), b: fmtPct(C.puppetFallHate), c: fmtPct(C.puppetFallWorld) })
         : t('act.ifExposed', { a: fmtPct(C.exposeTrust), b: fmtPct(C.exposeHate), c: fmtPct(C.exposeWorldTrust) })) + '</p>' + coverButton();
   }
-  const modeDesc = t('mode.' + s.mode + '.desc', { n: fmtPct(C.adviceNag), m: C.refuseWindow, e: (Math.round(C.modes.order.effect / C.modes.advice.effect * 10) / 10).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB'), c: (Math.round(C.modes.order.cost / C.modes.advice.cost * 10) / 10).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB'), f: fmtPct(C.orderImmediate) });
+  const modeDesc = t(s.mode === 'puppet' && s.target !== 'world' && game.regions[s.target].aiRule ? 'mode.ai.desc' : 'mode.' + s.mode + '.desc', { n: fmtPct(C.adviceNag), m: C.refuseWindow, e: (Math.round(C.modes.order.effect / C.modes.advice.effect * 10) / 10).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB'), c: (Math.round(C.modes.order.cost / C.modes.advice.cost * 10) / 10).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB'), f: fmtPct(C.orderImmediate) });
 
   body.innerHTML =
     '<div class="sheet">' +
@@ -4260,7 +4296,7 @@ function renderSheet() {
     '<p class="pdesc">' + esc(reopen ? t('act.dcReopenDesc') : tx(p.desc)) + '</p>' + (p.id === 'rigged' && !isWorld ? pickBlock(s) : '') + '</div><div class="col">' +
     '<h3>' + esc(t('act.mode')) + '</h3><div class="modes' + (modes.length > 3 ? ' four' : '') + '" role="radiogroup">' +
     modes.map(m => '<button class="mode" role="radio" data-mode="' + m + '" aria-checked="' + (s.mode === m) + '"' + (modeAllowed(m) ? '' : ' disabled') + '>' +
-      esc(t('mode.' + m)) + ' <span class="num mcost">' + actionCost(game, { target: s.target, policyId: s.policyId, mode: m }) + ' · ' +
+      esc(t(m === 'puppet' && s.target !== 'world' && game.regions[s.target].aiRule ? 'mode.ai' : 'mode.' + m)) + ' <span class="num mcost">' + actionCost(game, { target: s.target, policyId: s.policyId, mode: m }) + ' · ' +
       t('act.daysShort', { n: actionDays({ target: s.target, policyId: s.policyId, mode: m }) }) + '</span></button>').join('') + '</div>' +
     '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) +
     '<section class="forecast"><h3>' + esc(t('act.forecast')) + '</h3>' +
