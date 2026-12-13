@@ -171,3 +171,51 @@ Il terzo agente ha notato morti senza senso: lo sciopero generale e la corsa agl
 - **Nuovo profilo «catastrofe»** per alluvioni, uragani e incendi: colpisce di più chi non riesce a scappare, cioè anziani e bambini.
 - **Malattia.** Pesa di più sugli anziani (6 contro 0,4 degli adulti).
 - **Guerre e pandemia.** Restano calcolate come nella v16, perché i loro danni sono davvero salute e violenza.
+
+## v20: i capi di stato (13 dicembre 2026)
+
+Richiesta di Luca: ogni regione ha un capo con un carattere, che cambia nel tempo, e l'IA può mettere le mani sulle successioni. Il codice è diviso in due: dati e testi in `quantum-mandate-leaders.js`, logica in `quantum-mandate.js` (`updateLeaders`, `startSuccession`, `leaderMod`).
+
+- **Regimi.**
+  - Democrazia: mandato di 4-5 anni, poi elezioni (40 giorni).
+  - Regno: a vita, poi due eredi della dinastia.
+  - Dittatura: a vita.
+  - Partito unico: 9-11 anni.
+  - Teocrazia: a vita.
+  - Governo dell'IA: quando un capo ti cede il posto o glielo prendi.
+- **Caratteri.**
+  - Sette normali: pragmatico, riformatore, entusiasta dell'IA, sovranista, populista, mediatore, cleptocrate.
+  - Tre pericolosi: guerrafondaio, fanatico, paranoico.
+  - Ognuno cambia i consigli e gli ordini con un numero preciso, scritto nel pannello. Il sovranista, per esempio, accetta i consigli il 3% delle volte e gli ordini il 45%, qualunque sia la fiducia.
+  - Alcuni spostano ogni anno un indicatore, altri agiscono da soli: il guerrafondaio attacca un vicino più debole, il fanatico perseguita una fede, il paranoico arresta chi collabora con te. L'entusiasta può offrirti il governo.
+  - Al massimo tre capi pericolosi insieme, due all'inizio. Due candidati pericolosi nella stessa elezione non ci sono mai, e i due candidati hanno caratteri diversi.
+- **Come cambiano.**
+  - Fine mandato.
+  - Morte, più probabile con l'età.
+  - Abdicazione dopo i 72 anni.
+  - Colpo di stato: più facile con poca pace, e un evento «colpo di stato» ignorato ha il 35% di finire così.
+  - Rivolta, più facile con poca felicità, che gli Agitatori triplicano.
+  - Rivolta contro l'IA che governa, se l'odio supera il 45%.
+- **Le mosse dell'IA.**
+  - «Favorisci un candidato» (di nascosto, con un'elezione o una successione aperta): sceglie il vincitore. Se ti scoprono, il vantaggio passa all'altro.
+  - «Incidente» (di nascosto, 150 di calcolo): il capo muore e si apre la successione. Se ti scoprono costa fiducia in tutto il mondo e odio nella regione.
+  - «Accetta il governo»: si risponde alla carta della cessione.
+  - Il governo fantoccio installa un capo che obbedisce.
+- **Interfaccia.**
+  - Il pannello regione mostra il ritratto, il titolo, il carattere con i suoi numeri, da quando governa e fino a quando.
+  - Il Mondo elenca tutti i capi, prima i pericolosi.
+  - Sulla mappa un ▲ accanto alla sigla segnala un capo pericoloso.
+  - Le carte di elezione e successione mettono a confronto i due candidati, con le probabilità e il pulsante «Favorisci».
+  - La cronaca dice chi ha fatto cosa: «Il dittatore X (Russia) ha attaccato…».
+- **Ritratti.**
+  - Fatti con Gemini, in griglie 4×4 da 128 px. Le griglie originali sono in `tools/art-src`.
+  - Ogni area ha 32 volti (`leaders-<area>.webp` e `leaders-<area>-2.webp`). Il Sud-est asiatico per ora ne ha 16: Gemini aveva finito le immagini del giorno, e `PORTRAIT_SECOND` elenca le aree che hanno già il secondo foglio.
+  - Un successore non ha mai la faccia del predecessore né del rivale, e si evitano gli ultimi otto volti visti in quell'area.
+  - Due capi in carica non hanno lo stesso cognome, salvo le dinastie.
+  - I volti che somigliavano a politici veri sono stati sostituiti.
+- **Bilanciamento.** In 25 anni senza interventi ci sono 7-12 guerre (come prima) e 11-17 cambi di regime per colpo di stato. Gli attacchi decisi direttamente dai capi sono 1-2 per partita: le guerre in più nascono dalla pace che cala sotto i dittatori.
+- **Salvataggi.** `saveVersion` 2: le partite della v19 non si riprendono, si ricomincia.
+- **Difetti segnalati dal terzo agente.**
+  - Il dilemma aveva due volte «Lascia correre»: ora i titoli sono «Se punisci» e «Se lasci correre».
+  - La cronaca ripeteva la serie di rifiuti a ogni rifiuto: ora la registra una volta per serie, e la mappa tiene il conteggio.
+  - Guerre e culto persi al ricaricamento: non si riproduce.

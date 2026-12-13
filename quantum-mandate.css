@@ -496,3 +496,31 @@ body[data-tab="world"] .pane-region { display: none; }
   .speed { gap: 0; padding: 2px; }
   .speed .icon-btn { width: 40px; min-width: 40px; }
 }
+
+/* heads of state */
+.leader { margin: 10px 0 12px; padding: 10px 12px; background: #182029; border-radius: 10px; }
+.leader.danger { background: #2a1a1c; }
+.leader p { margin: 6px 0 0; }
+.leader-top { display: flex; gap: 12px; align-items: center; }
+.leader-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.leader-id strong { font-size: .98rem; }
+.leader-pers { font-size: .82rem; color: #b9c6d2; }
+.leader-fx { color: #d8e2ea; }
+.portrait { flex: none; width: 64px; height: 64px; border-radius: 8px; background-color: #2a3540; background-size: 400% 400%; background-repeat: no-repeat; }
+.portrait.small { width: 34px; height: 34px; border-radius: 6px; }
+.portrait.none { background-image: none; }
+.danger-tag { background: #4a1f1c; color: #ffb4a8; margin-left: 4px; }
+.cands { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.cand { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #182029; border-radius: 10px; }
+.cand.danger { background: #2a1a1c; }
+.cand.backed { outline: 2px solid #c7a6ff; }
+.cand .leader-top { flex-direction: column; align-items: flex-start; gap: 6px; }
+.cand-odds { font-weight: 600; color: #e6edf3; }
+.cand .small-btn { align-self: stretch; }
+.leaders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.lrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 6px; background: none; border: 0; border-radius: 8px; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.lrow:hover, .lrow:focus-visible { background: #1d2731; }
+.lname { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.lname small { color: #9fb0bf; font-size: .78rem; }
+.tile .lead { font: 700 9px var(--mono); fill: #ff8c80; text-anchor: start; paint-order: stroke; stroke: rgba(8, 13, 17, .85); stroke-width: 2.6px; pointer-events: none; }
+@media (max-width: 520px) { .cands { grid-template-columns: 1fr; } .cand .leader-top { flex-direction: row; align-items: center; } }

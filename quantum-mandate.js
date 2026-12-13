@@ -12,7 +12,7 @@ const CONFIG = {
   speedMult: { 1: 1, 7: 7 },
   maxTicksPerFrame: 20,
   saveEvery: 30,
-  saveVersion: 1,
+  saveVersion: 2,
 
   // compute
   startCompute: 120,
@@ -154,7 +154,28 @@ const CONFIG = {
   adviceNag: 0.07,             // each piece of advice ignored in a region inside refuseWindow costs the next this much
   govYears: [4, 6],            // each government lasts 4-6 years ...
   govReset: 0.35,              // ... and the next one gives back this share of the trust above trustRest + 0.1
-  rigYears: 4,                 // rigged elections keep the government this long
+  // heads of state
+  leaders: {
+    women: { demo: 0.42, king: 0.4, dict: 0.1, party: 0.25, theo: 0.15 },
+    age: { demo: [45, 68], king: [35, 72], dict: [48, 74], party: [55, 70], theo: [58, 80] },
+    heirAge: [24, 52],
+    maxDanger: 3, startDanger: 2,           // at most this many dangerous leaders at once (2 at the start)
+    electionDays: 40, successionDays: 30,
+    interim: 0.05,                          // no leader yet: advice and orders are a little less likely
+    deathBase: 0.012, deathScale: 9,        // yearly chance of dying: 1.2% at 60, ~3.7% at 70, ~11% at 80
+    abdicateAge: 72, abdicate: 0.05,
+    coup: 0.00015, coupPeace: 0.45,         // daily chance x (0.45 - peace) where there is no dictator
+    revolt: 0.0003, revoltHappy: 0.4,       // daily chance x (0.4 - happiness) where nobody is elected
+    weakMult: 3,                            // agitators triple both
+    coupFromEvent: 0.35,                    // a Coup event left to run ends in a coup this often
+    coupPers: { warmonger: 3, paranoid: 2, kleptocrat: 2, sovereign: 1, pragmatic: 1 },
+    aiRevolt: 0.004, aiRevoltHate: 0.45,    // a region you govern rises when hate passes this or happiness falls under revoltHappy
+    cedeTrust: 0.6,
+    repressDeaths: 4, repressHit: { peace: -0.06, happiness: -0.03, fear: 0.05 }, repressFaith: 0.04,
+    purgeDeaths: 2, purgeHit: { fear: 0.08, happiness: -0.04, trust: -0.06 },
+    accidentWorld: 0.08, accidentHate: 0.15,
+    backExposedOdds: 0.15                   // a backed candidate who is caught out keeps this chance
+  },
   // covert operations: chance of being found out = base + distrust + suspicion + watchdogs, then multipliers
   covertBase: 0.03, covertDistrust: 0.12, covertWatch: 0.02, covertWary: 1.3,
   covertSusp: 0.05, suspDecay: 0.004, coverCost: 60, coverDrop: 0.1,
@@ -272,7 +293,7 @@ function newGame(seed) {
       trust: s.trust, fear: s.fear, hate: s.hate,
       base: { happiness: s.happiness, peace: s.peace, health: s.health, hunger: s.hunger },
       connected: true, dataCenters: d.dc, lastKnown: null, structures: {}, sprog: {}, wantsBack: false, refusals: [],
-      owner: d.id, puppet: false, gov: 0, govSince: 0, leverage: 0, quiet: 0, weak: 0, weakBy: 0, conquered: null, claim: null
+      owner: d.id, puppet: false, regime: 'demo', leader: null, aiRule: false, leverage: 0, quiet: 0, weak: 0, weakBy: 0, conquered: null, claim: null
     };
   });
   const state = {
@@ -297,8 +318,7 @@ function newGame(seed) {
     faith: Object.assign({}, CONFIG.faithStart),
     fx: []
   };
-  // first changes of government spread over the first years
-  REGION_IDS.forEach(id => { state.regions[id].gov = Math.round(365 * (1 + rand(state) * 5)); });
+  initLeaders(state);
   state.stats.peakHate = worldAverages(state, false).hate;
   log(state, 'feed.start', null, 'info');
   return state;
@@ -512,7 +532,7 @@ function tickDay(state) {
   updatePandemic(state);
   updateFeelings(state);
   updateSuspicion(state);
-  updateGovernments(state);
+  updateLeaders(state);
   updateConnections(state);
   if (state.ended) return state;
   updateEvents(state);
@@ -690,7 +710,10 @@ function hitMult(id) { return hasTrait(id, 'fragile') ? CONFIG.trait.fragileHit 
 function updateEvents(state) {
   const keep = [];
   state.events.forEach(ev => {
-    if (state.day >= ev.deadline) {
+    if (state.day >= ev.deadline && (ev.eventId === 'election' || ev.eventId === 'succession')) {
+      ev.done = true;
+      keep.push(ev);
+    } else if (state.day >= ev.deadline) {
       const def = EVENT[ev.eventId];
       const dead = def.ignore && !def.good ? eventDeaths(state, ev) : null;
       if (def.ignore) { if (dead) tallyDeaths(state, dead); applyDeltas(state, ev.regionId, def.ignore, hitMult(ev.regionId), true); }
@@ -701,10 +724,12 @@ function updateEvents(state) {
       // crises left to run grow into bigger ones
       if ((def.id === 'invasion' && rand(state) < CONFIG.warFromInvasion) || (def.id === 'border' && rand(state) < CONFIG.warFromBorder)) warFrom(state, ownerOf(state, ev.regionId));
       if (def.id === 'epidemic' && !state.pandemic && rand(state) < CONFIG.pandFromEpidemic) startPandemic(state, ev.regionId);
+      if (def.id === 'coup' && rand(state) < CONFIG.leaders.coupFromEvent) coup(state, ownerOf(state, ev.regionId));
       emit(state, { type: 'expired', uid: ev.uid, regionId: ev.regionId });
     } else keep.push(ev);
   });
   state.events = keep;
+  state.events.filter(ev => ev.done).forEach(ev => resolveSuccession(state, ev));
   const ramp = 1 + CONFIG.eventRamp * state.day / CONFIG.totalDays;
   if (state.events.length < CONFIG.maxEvents && rand(state) < CONFIG.eventChance * ramp) drawEvent(state);
 }
@@ -762,7 +787,7 @@ function drawEvent(state) {
   const world = worldAverages(state, false);
   world.dataCenters = 0;
   EVENTS.forEach(def => {
-    if (def.scope === 'crisis') return;
+    if (def.scope === 'crisis' || def.manual) return;
     if (def.scope === 'global') {
       if (def.id === 'fusion' && (!state.fusionReady || state.fusionDay != null)) return;
       const w = eventWeight(def, eventVars(state, world)) * CONFIG.globalEventWeight;
@@ -1021,30 +1046,327 @@ function setCultStance(state, stance) {
 }
 
 // =================================================================== governments
-function nextGov(state) { const y = CONFIG.govYears; return state.day + Math.round(365 * (y[0] + rand(state) * (y[1] - y[0]))); }
+// =================================================================== heads of state
+const PERS = {}; PERSONALITIES.forEach(p => { PERS[p.id] = p; });
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
 
-function updateGovernments(state) {
-  const C = CONFIG;
-  owners(state).forEach(o => {
-    const r = state.regions[o];
-    if (!r.connected || state.day < (r.gov || 0)) return;
-    r.gov = nextGov(state);
-    if (r.puppet) { state.suspicion = clamp01(state.suspicion + 0.02); return; }
-    r.govSince = state.day;
-    r.refusals = [];
-    r.leverage = 0;
-    const rest = C.trustRest + 0.1;
-    let drop = 0;
-    realmOf(state, o).forEach(id => {
-      const q = state.regions[id];
-      if (q.trust <= rest) return;
-      const d = (q.trust - rest) * C.govReset;
-      q.trust -= d;
-      if (id === o) drop = d;
+function pickKey(state, w) {
+  let tot = 0;
+  for (const k in w) tot += w[k];
+  if (tot <= 0) return null;
+  let x = rand(state) * tot;
+  for (const k in w) { x -= w[k]; if (x <= 0) return k; }
+  return Object.keys(w).pop();
+}
+function pickOf(state, a) { return a[Math.floor(rand(state) * a.length) % a.length]; }
+function yearOf(state) { return CONFIG.startYear + Math.floor(state.day / 365.25); }
+function leaderAge(state, L) { return yearOf(state) - L.born; }
+function isDanger(L) { return !!(L && PERS[L.pers] && PERS[L.pers].danger); }
+function dangerCount(state, except) {
+  return owners(state).filter(o => o !== except && isDanger(state.regions[o].leader)).length;
+}
+function openSuccession(state, o) {
+  return state.events.find(ev => (ev.eventId === 'election' || ev.eventId === 'succession') && ev.regionId === o) || null;
+}
+function leaderTitle(L) { return L.regime === 'demo' ? LEADER_REGION[L.home].title : L.regime; }
+
+// opts: g, pers (forced id), persW (weights that replace the regime's), last, ordinal, age [a, b], calm (no danger)
+function femSurname(s) {
+  if (/(ov|ev|yov|in)$/.test(s)) return s + 'a';
+  if (/ski$/.test(s)) return s.slice(0, -1) + 'a';
+  if (/ák$/.test(s)) return s + 'ová';
+  return s;
+}
+
+function makeLeader(state, id, regime, opts) {
+  opts = opts || {};
+  const C = CONFIG.leaders;
+  const LR = LEADER_REGION[id];
+  const pool = NAME_POOLS[LR.names];
+  const g = opts.g || (rand(state) < C.women[regime] ? 'f' : 'm');
+  const first = pickOf(state, pool[g]);
+  // no two leaders in office with the same surname, unless it is a dynasty
+  const inUse = owners(state).map(o => state.regions[o].leader).filter(Boolean).map(L => L.last);
+  const lasts = pool.l.filter(x => inUse.indexOf(x) < 0);
+  const last = opts.last || pickOf(state, lasts.length ? lasts : pool.l);
+  let pers = opts.pers || null;
+  if (!pers) {
+    const w = {};
+    const full = dangerCount(state, id) >= C.maxDanger || opts.calm;
+    const peace = state.regions[id] ? realmAvg(state, ownerOf(state, id), false).peace : 0.6;
+    PERSONALITIES.forEach(p => {
+      let x = opts.persW ? (opts.persW[p.id] || 0) : ((p.weight && p.weight[regime]) || 0);
+      if (p.danger && full) x = 0;
+      if (p.id === opts.notPers) x = 0;
+      if (p.id === 'warmonger' && peace < 0.45) x *= 1.6;
+      if (x > 0) w[p.id] = x;
     });
-    if (drop >= 0.01) log(state, 'feed.newGov', { region: o, n: Math.round(drop * 100) }, drop >= 0.05 ? 'warn' : 'info');
+    pers = pickKey(state, w) || 'pragmatic';
+  }
+  const age = opts.age || C.age[regime];
+  const born = yearOf(state) - Math.round(age[0] + rand(state) * (age[1] - age[0]));
+  // Slavic and Central Asian surnames change with the person: Morozov, Morozova
+  const shown = pool.gendered && g === 'f' ? femSurname(last) : last;
+  const name = regime === 'king' ? first + ' ' + ROMAN[opts.ordinal || 1 + Math.floor(rand(state) * 3)]
+    : pool.order === 'lf' ? shown + ' ' + first : first + ' ' + shown;
+  let dress = REGIMES[regime].dress;
+  if (pers === 'populist' && regime === 'demo') dress = 'populist';
+  const cells = PORTRAIT_CELLS[dress][g].filter(c => c < 16 || PORTRAIT_SECOND.indexOf(LR.look) >= 0);
+  // never the face of someone in office, of the predecessor or of the rival; the recently seen last
+  const used = owners(state).map(o => state.regions[o].leader).filter(L => L && L.look === LR.look).map(L => L.pic).concat(opts.avoid || []);
+  if (!state.recentPics) state.recentPics = {};
+  const recent = state.recentPics[LR.look] || (state.recentPics[LR.look] = []);
+  const fresh = cells.filter(c => used.indexOf(c) < 0 && recent.indexOf(c) < 0);
+  const free = cells.filter(c => used.indexOf(c) < 0);
+  const pic = pickOf(state, fresh.length ? fresh : free.length ? free : cells);
+  recent.push(pic);
+  if (recent.length > 8) recent.shift();
+  return {
+    uid: state.nextUid++, home: id, regime: regime, name: name, last: last, g: g, pers: pers, born: born,
+    look: LR.look, pic: pic, since: state.day, term: 0, terms: 1, puppet: false
+  };
+}
+
+function setTerm(state, L) {
+  const R = REGIMES[L.regime];
+  L.term = R.term ? state.day + Math.round(365 * (R.term[0] + rand(state) * (R.term[1] - R.term[0]))) : 0;
+}
+
+function initLeaders(state) {
+  REGION_IDS.forEach(id => {
+    const r = state.regions[id];
+    r.regime = pickKey(state, LEADER_REGION[id].start) || 'demo';
+    r.aiRule = false;
+    r.leader = makeLeader(state, id, r.regime, { calm: dangerCount(state, id) >= CONFIG.leaders.startDanger });
+    // the first changes are spread over the first years, not all on the same day
+    if (REGIMES[r.regime].term) r.leader.term = Math.round(365 * (1 + rand(state) * 4));
+    r.leader.since = -Math.round(365 * rand(state) * 3);
   });
 }
+
+// What the log stores about a leader: the person may change, the line must not.
+function leaderRef(L) { return L ? { n: L.name, t: leaderTitle(L), g: L.g } : null; }
+
+function leaderArrives(state, o, L, reason) {
+  const C = CONFIG;
+  const r = state.regions[o];
+  const prev = r.leader;
+  r.leader = L;
+  r.regime = L.regime;
+  if (!(prev && prev.uid === L.uid)) {
+    L.since = state.day;
+    setTerm(state, L);
+  }
+  r.refusals = [];
+  r.leverage = 0;
+  // a new leader does not know you yet
+  if (!PERS[L.pers].noReset && !L.puppet) {
+    const rest = C.trustRest + 0.1;
+    realmOf(state, o).forEach(id => {
+      const q = state.regions[id];
+      if (q.trust > rest) q.trust -= (q.trust - rest) * C.govReset;
+    });
+  }
+  log(state, 'feed.newLeader', { region: o, leader: leaderRef(L), pers: L.pers, why: reason }, isDanger(L) ? 'bad' : 'warn');
+  emit(state, { type: 'crisis', eventId: 'newLeader', regionId: o });
+}
+
+// A change of leader opens a contest between two candidates; the player may back one.
+function startSuccession(state, o, reason, regime) {
+  if (openSuccession(state, o)) return null;
+  const C = CONFIG.leaders;
+  const r = state.regions[o];
+  const old = r.leader;
+  regime = regime || (r.regime === 'ai' ? 'demo' : r.regime);
+  let A, B, odds = 0.5;
+  if (reason === 'election' && old && old.terms < 2 && !old.puppet) {
+    A = old;
+    B = makeLeader(state, o, 'demo', { avoid: [old.pic], notPers: old.pers });
+    const v = realmAvg(state, o, false);
+    odds = clamp(0.2 + 0.55 * v.happiness + 0.15 * (v.peace - 0.5), 0.2, 0.8);
+  } else if (regime === 'king') {
+    const ord = old && old.regime === 'king' ? (ROMAN.indexOf(old.name.split(' ').pop()) || 1) : 0;
+    const av = old ? [old.pic] : [];
+    A = makeLeader(state, o, 'king', { last: old ? old.last : null, ordinal: Math.min(9, ord + 1), age: C.heirAge, avoid: av });
+    B = makeLeader(state, o, 'king', { last: old ? old.last : null, ordinal: 1, age: C.heirAge, avoid: av.concat(A.pic) });
+    odds = 0.65;
+  } else if (regime === 'dict' && reason !== 'coup') {
+    // after a dictator, either another strongman or a way back to elections
+    A = makeLeader(state, o, 'dict', { avoid: old ? [old.pic] : [] });
+    B = makeLeader(state, o, 'demo', { avoid: old ? [old.pic] : [] });
+    odds = 0.55;
+  } else {
+    const av = old ? [old.pic] : [];
+    A = makeLeader(state, o, regime, { avoid: av });
+    B = makeLeader(state, o, regime, { avoid: av.concat(A.pic), notPers: A.pers });
+    // two dangerous candidates would leave no choice: the second is a calm one
+    if (isDanger(A) && isDanger(B)) B = makeLeader(state, o, regime, { calm: true, avoid: av.concat(A.pic), notPers: A.pers });
+    odds = 0.35 + rand(state) * 0.3;
+  }
+  const ev = { uid: state.nextUid++, eventId: reason === 'election' ? 'election' : 'succession', regionId: o, start: state.day,
+    deadline: state.day + (reason === 'election' ? C.electionDays : C.successionDays), cands: [A, B], odds: Math.round(odds * 100) / 100, why: reason, backed: null };
+  state.events.push(ev);
+  log(state, 'feed.succession', { region: o, why: reason, a: leaderRef(A), b: leaderRef(B), uid: ev.uid, event: ev.eventId }, 'event');
+  emit(state, { type: 'event', uid: ev.uid, eventId: ev.eventId, regionId: o });
+  return ev;
+}
+
+function resolveSuccession(state, ev) {
+  const r = state.regions[ev.regionId];
+  const w = ev.backed != null ? ev.backed : (rand(state) < ev.odds ? 0 : 1);
+  const L = ev.cands[w];
+  state.events = state.events.filter(x => x.uid !== ev.uid);
+  emit(state, { type: 'resolved', uid: ev.uid });
+  if (r.leader && L.uid === r.leader.uid) {
+    L.terms += 1;
+    setTerm(state, L);
+    log(state, 'feed.reelected', { region: ev.regionId, leader: leaderRef(L) }, 'info');
+    return;
+  }
+  if (r.aiRule) { r.aiRule = false; }
+  leaderArrives(state, ev.regionId, L, ev.why);
+  if (ev.backed != null) state.stats.backed = (state.stats.backed || 0) + 1;
+}
+
+function removeLeader(state, o, reason, how) {
+  const r = state.regions[o];
+  const L = r.leader;
+  if (!L) return;
+  log(state, reason === 'accident' ? 'feed.accident' : reason === 'death' ? 'feed.leaderDied' : 'feed.abdicated',
+    { region: o, leader: leaderRef(L), how: how || 0 }, 'warn');
+  r.leader = null;
+  startSuccession(state, o, reason);
+}
+
+function coup(state, o) {
+  const r = state.regions[o];
+  if (r.aiRule || r.puppet) return;
+  const old = r.leader;
+  const L = makeLeader(state, o, 'dict', { persW: CONFIG.leaders.coupPers, g: 'm', avoid: old ? [old.pic] : [] });
+  const ev = openSuccession(state, o);
+  if (ev) state.events = state.events.filter(x => x.uid !== ev.uid);
+  log(state, 'feed.coupDone', { region: o, leader: leaderRef(L), old: leaderRef(old) }, 'bad');
+  leaderArrives(state, o, L, 'coup');
+  state.stats.coups = (state.stats.coups || 0) + 1;
+}
+
+// the people rise: the regime falls and elections follow
+function revolt(state, o) {
+  const r = state.regions[o];
+  const old = r.leader;
+  log(state, r.aiRule ? 'feed.revoltAi' : 'feed.revolt', { region: o, leader: leaderRef(old) }, 'bad');
+  if (r.aiRule) bumpRealm(state, o, { hate: CONFIG.leaders.aiRevoltHate }, false);
+  r.leader = null;
+  r.aiRule = false;
+  r.regime = 'demo';
+  startSuccession(state, o, 'revolt', 'demo');
+}
+
+function leaderDeathRisk(state, L) {
+  const C = CONFIG.leaders;
+  return C.deathBase * Math.exp((leaderAge(state, L) - 60) / C.deathScale) / 365;
+}
+
+function updateLeaders(state) {
+  const C = CONFIG.leaders;
+  owners(state).forEach(o => {
+    const r = state.regions[o];
+    if (!r.connected && !r.leader && !r.aiRule) return;
+    const v = realmAvg(state, o, false);
+    if (r.aiRule) {
+      if ((v.hate > C.aiRevoltHate || v.happiness < C.revoltHappy) && rand(state) < C.aiRevolt) revolt(state, o);
+      return;
+    }
+    const L = r.leader;
+    if (!L) { if (!openSuccession(state, o)) startSuccession(state, o, 'death'); return; }
+    const busy = openSuccession(state, o);
+    // natural ends
+    if (!L.puppet && rand(state) < leaderDeathRisk(state, L)) { removeLeader(state, o, 'death'); return; }
+    if (L.regime === 'king' && leaderAge(state, L) >= C.abdicateAge && rand(state) < C.abdicate / 365) { removeLeader(state, o, 'abdication'); return; }
+    if (L.term && state.day >= L.term && !busy) {
+      if (L.puppet) {
+        // a puppet keeps the seat, at a price
+        setTerm(state, L);
+        state.suspicion = clamp01(state.suspicion + 0.02);
+      } else startSuccession(state, o, L.regime === 'demo' ? 'election' : 'congress');
+    }
+    // coups and revolts grow with unrest; agitators make them likelier
+    const weak = (r.weak || 0) > state.day ? C.weakMult : 1;
+    if (!L.puppet && L.regime !== 'dict' && rand(state) < C.coup * Math.max(0, C.coupPeace - v.peace) * weak) { coup(state, o); return; }
+    if (!L.puppet && L.regime !== 'demo' && rand(state) < C.revolt * Math.max(0, C.revoltHappy - v.happiness) * weak) { revolt(state, o); return; }
+    // the leader's own hand on the region
+    const P = PERS[L.pers];
+    if (P.drift) for (const k in P.drift) r[k] = clamp01(r[k] + P.drift[k] / 365);
+    if (P.acts && !L.puppet) for (const a in P.acts) if (rand(state) < 1 / (P.acts[a] * 365)) leaderAct(state, o, L, a);
+  });
+}
+
+function leaderAct(state, o, L, act) {
+  const C = CONFIG.leaders;
+  const r = state.regions[o];
+  if (act === 'attack') {
+    if (warOf(state, o)) return;
+    const cands = realmNeighbors(state, o).filter(q => !warOf(state, q));
+    if (!cands.length) return;
+    // the weakest neighbour first
+    cands.sort((a, b) => realmStrength(state, a) - realmStrength(state, b));
+    const b = cands[0];
+    // a bully, not a fool: only a weaker neighbour
+    if (realmStrength(state, b) >= realmStrength(state, o)) return;
+    state.stats.attacks = (state.stats.attacks || 0) + 1;
+    log(state, 'feed.leaderAttack', { region: o, leader: leaderRef(L), side: b }, 'bad');
+    startWar(state, [o], [b], 'war');
+  } else if (act === 'repress') {
+    const f = faithOf(o), main = mainFaith(o);
+    const minor = Object.keys(f).filter(x => x !== main && f[x] >= 0.04);
+    if (!minor.length) return;
+    const faith = pickOf(state, minor);
+    const dead = actDeaths(state, o, C.repressDeaths * f[faith] * 4);
+    applyDeltas(state, o, C.repressHit, 1, true);
+    bumpFaith(state, faith, -C.repressFaith);
+    log(state, 'feed.leaderRepress', { region: o, leader: leaderRef(L), faith: faith, dead: Math.round(dead.n) }, 'bad');
+    emit(state, { type: 'crisis', eventId: 'repression', regionId: o });
+  } else if (act === 'purge') {
+    const dead = actDeaths(state, o, C.purgeDeaths);
+    applyDeltas(state, o, C.purgeHit, 1, true);
+    log(state, 'feed.leaderPurge', { region: o, leader: leaderRef(L), dead: Math.round(dead.n), n: Math.round(-C.purgeHit.trust * 100) }, 'bad');
+    emit(state, { type: 'crisis', eventId: 'purge', regionId: o });
+  } else if (act === 'cede') {
+    if (realmAvg(state, o, false).trust < C.cedeTrust || r.puppet) return;
+    if (state.events.some(ev => ev.eventId === 'cession' && ev.regionId === o)) return;
+    spawnEvent(state, EVENT.cession, o);
+  }
+}
+
+// deaths caused by a leader's act: rate per million, violence
+function actDeaths(state, o, rate) {
+  const out = { y: 0, a: 0, o: 0, n: 0 };
+  const age = AGE[o], w = DEATH_PROFILE.violence;
+  const n = rate * REGION[o].pop;
+  const tot = age.y * w.y + age.a * w.a + age.o * w.o;
+  out.y = n * age.y * w.y / tot; out.a = n * age.a * w.a / tot; out.o = n * age.o * w.o / tot; out.n = n;
+  tallyDeaths(state, out);
+  return out;
+}
+
+// the leader's effect on how likely advice and orders are accepted
+function leaderMod(state, id, policyId, mode) {
+  const r = state.regions[ownerOf(state, id)];
+  const L = r.leader;
+  if (!L) return { add: r.aiRule ? 0 : -CONFIG.leaders.interim, fixed: null };
+  const P = PERS[L.pers];
+  const add = (mode === 'order' ? P.order : P.advice) || 0;
+  const truce = P.truce && policyId === 'peace' ? P.truce : 0;
+  const fixed = mode === 'order' ? P.orderFixed : P.adviceFixed;
+  return { add: add + truce, fixed: fixed == null ? null : fixed + truce };
+}
+
+// the candidate who would listen to you more
+function leaderEase(L) {
+  const P = PERS[L.pers];
+  return (P.adviceFixed != null ? P.adviceFixed - 0.3 : P.advice || 0) + (P.orderFixed != null ? P.orderFixed - 0.45 : P.order || 0) - (P.danger ? 0.3 : 0);
+}
+function backDefault(ev) { return leaderEase(ev.cands[0]) >= leaderEase(ev.cands[1]) ? 0 : 1; }
 
 // =================================================================== covert operations and puppets
 function suspicionFloor(state) { return CONFIG.puppetFloor * puppetOwners(state).length; }
@@ -1072,6 +1394,7 @@ function secretRoll(state, o, p, mode, actor) {
   const who = actor || o;
   const chance = detectChance(state, who, p, mode);
   state.suspicion = suspicionAfter(state, mode);
+  if (mode === 'puppet' && state.regions[who].aiRule) return false;
   if (rand(state) >= chance) return false;
   if (mode === 'puppet') puppetFall(state, who);
   else exposeOp(state, o, p);
@@ -1082,6 +1405,16 @@ function exposeOp(state, o, p) {
   const C = CONFIG;
   const r = state.regions[o];
   if (p.id === 'puppet') r.puppet = false;
+  if (p.id === 'rigged') {
+    const ev = openSuccession(state, o);
+    if (ev && ev.backed != null) { ev.odds = ev.backed === 0 ? C.leaders.backExposedOdds : 1 - C.leaders.backExposedOdds; ev.backed = null; log(state, 'feed.backExposed', { region: o }, 'bad'); }
+  }
+  if (p.id === 'accident') {
+    bumpWorld(state, { trust: -C.leaders.accidentWorld }, null);
+    bumpRealm(state, o, { hate: C.leaders.accidentHate }, false);
+    state.stats.accidentsExposed = (state.stats.accidentsExposed || 0) + 1;
+    log(state, 'feed.accidentExposed', { region: o, n: Math.round((C.leaders.accidentWorld + C.exposeWorldTrust) * 100) }, 'bad');
+  }
   bumpRealm(state, o, { trust: -C.exposeTrust, hate: C.exposeHate, fear: C.exposeFear }, false);
   bumpWorld(state, { trust: -C.exposeWorldTrust }, o);
   state.suspicion = clamp01(state.suspicion + C.exposeSusp);
@@ -1099,7 +1432,7 @@ function puppetFall(state, o) {
   const C = CONFIG;
   const r = state.regions[o];
   r.puppet = false;
-  r.govSince = state.day;
+  r.leader = null;
   bumpRealm(state, o, { trust: -C.puppetFallTrust, hate: C.puppetFallHate, fear: 0.05 }, false);
   bumpWorld(state, { trust: -C.puppetFallWorld }, o);
   state.suspicion = clamp01(state.suspicion + C.puppetFallSusp);
@@ -1112,6 +1445,7 @@ function puppetFall(state, o) {
   log(state, 'feed.puppetFall', { region: o }, 'bad');
   emit(state, { type: 'crisis', eventId: 'puppetFall', regionId: o });
   openInquiry(state, o);
+  startSuccession(state, o, 'fall', r.regime === 'ai' ? 'demo' : r.regime);
 }
 
 function openInquiry(state, o) {
@@ -1191,7 +1525,8 @@ function spontaneousWar(state) {
     realmNeighbors(state, o).forEach(q => {
       if (q < o || warOf(state, q)) return;
       const A = realmAvg(state, o, false), B = realmAvg(state, q, false);
-      const w = (1.2 - A.peace) * (1.2 - B.peace) * (0.2 + (A.hate + B.hate) / 2);
+      const cut = [o, q].reduce((m, x) => { const L = state.regions[x].leader; return m * (L && PERS[L.pers].warCut ? PERS[L.pers].warCut : 1); }, 1);
+      const w = (1.2 - A.peace) * (1.2 - B.peace) * (0.2 + (A.hate + B.hate) / 2) * cut;
       pairs.push([o, q, w]); total += w;
     });
   });
@@ -1270,6 +1605,8 @@ function conquer(state, w, side) {
     r.owner = win;
     r.conquered = state.day;
     r.puppet = false;
+    r.aiRule = false;
+    r.leader = null;
     r.claim = null;
     applyDeltas(state, id, C.conquestHit, hitMult(id), true);
   });
@@ -1298,8 +1635,10 @@ function updateSecession(state) {
     r.owner = id;
     r.claim = o;
     r.puppet = false;
-    r.gov = nextGov(state);
-    r.govSince = state.day;
+    r.aiRule = false;
+    r.regime = 'demo';
+    r.leader = makeLeader(state, id, 'demo');
+    setTerm(state, r.leader);
     startWar(state, [o], [id], 'secession');
   });
 }
@@ -1401,7 +1740,6 @@ function afterPolicy(state, o, p, mode, world, faithAcc) {
   if (p.id === 'censorship') r.quiet = Math.max(r.quiet || 0, state.day + C.quietDays);
   if (p.id === 'surveil') r.quiet = Math.max(r.quiet || 0, state.day + C.surveilDays);
   if (p.id === 'blackmail') r.leverage = state.day + C.leverageDays;
-  if (p.id === 'rigged') r.gov = Math.max(r.gov || 0, state.day + C.rigYears * 365);
   const shares = realmFaith(state, o);
   if (p.faith) addFaith(faithAcc, shares, p.faith * eff);
   if (p.hard && mode !== 'covert' && mode !== 'puppet') addFaith(faithAcc, shares, -C.faithHard);
@@ -1409,8 +1747,35 @@ function afterPolicy(state, o, p, mode, world, faithAcc) {
 }
 
 // datacenter, puppet, invade: returns the realm that acted, for the secrecy roll
-function specialPolicy(state, o, p, mode) {
+function specialPolicy(state, o, p, mode, pick) {
   const C = CONFIG;
+  const rr = state.regions[o];
+  if (p.id === 'rigged') {
+    const ev = openSuccession(state, o);
+    if (!ev) return o;
+    ev.backed = pick === 0 || pick === 1 ? pick : backDefault(ev);
+    log(state, 'feed.backed', { region: o, leader: leaderRef(ev.cands[ev.backed]) }, 'warn');
+    return o;
+  }
+  if (p.id === 'accident') {
+    if (!rr.leader) return o;
+    state.stats.accidents = (state.stats.accidents || 0) + 1;
+    removeLeader(state, o, 'accident', Math.floor(rand(state) * 4));
+    return o;
+  }
+  if (p.id === 'takeover') {
+    state.events = state.events.filter(ev => !(ev.eventId === 'cession' && ev.regionId === o));
+    const sc = openSuccession(state, o);
+    if (sc) state.events = state.events.filter(ev => ev !== sc);
+    rr.aiRule = true;
+    rr.regime = 'ai';
+    rr.leader = null;
+    rr.puppet = false;
+    REGION_IDS.forEach(q => { if (ownerOf(state, q) !== o) state.regions[q].fear = clamp01(state.regions[q].fear + C.dcWorldFear); });
+    state.stats.takeovers = (state.stats.takeovers || 0) + 1;
+    log(state, 'feed.takeover', { region: o }, 'warn');
+    return o;
+  }
   if (p.id === 'datacenter') {
     const shut = realmOf(state, o).find(x => (state.regions[x].dcClosed || 0) > 0);
     if (shut) {
@@ -1429,7 +1794,16 @@ function specialPolicy(state, o, p, mode) {
     log(state, 'feed.dcBuilt', { region: id, n: r.dataCenters }, 'warn');
     return o;
   }
-  if (p.id === 'puppet') { state.regions[o].puppet = true; return o; }
+  if (p.id === 'puppet') {
+    rr.puppet = true;
+    const sc = openSuccession(state, o);
+    if (sc) state.events = state.events.filter(ev => ev !== sc);
+    const L = makeLeader(state, o, rr.regime === 'ai' ? 'demo' : rr.regime, { pers: 'pragmatic', avoid: rr.leader ? [rr.leader.pic] : [] });
+    L.puppet = true;
+    rr.leader = L;
+    setTerm(state, L);
+    return o;
+  }
   if (p.id === 'invade') {
     const att = puppetAttacker(state, o);
     if (!att) return o;
@@ -1447,7 +1821,7 @@ function policyModes(p) { return p.modes || (p.transparent ? ['advice', 'order',
 
 // The modes a policy offers on a target: where a puppet governs, everything goes through it.
 function modesFor(state, target, p) {
-  if (target !== 'world' && state.regions[target].puppet && p.id !== 'puppet') return ['puppet'];
+  if (target !== 'world' && (state.regions[target].puppet || state.regions[target].aiRule) && p.id !== 'puppet') return ['puppet'];
   return policyModes(p);
 }
 
@@ -1457,7 +1831,10 @@ function policyAvailable(state, target, p) {
   const r = state.regions[target];
   if (!r.connected) return p.id === 'message';
   if (p.war) return !!warOf(state, target);
-  if (p.id === 'puppet') return !r.puppet;
+  if (p.id === 'puppet') return !r.puppet && !r.aiRule;
+  if (p.id === 'rigged') return !!openSuccession(state, target);
+  if (p.id === 'accident') return !!r.leader && !r.puppet && !r.aiRule && !openSuccession(state, target);
+  if (p.id === 'takeover') return state.events.some(ev => ev.eventId === 'cession' && ev.regionId === target);
   if (p.id === 'invade') return !r.puppet && !warOf(state, target) && !!puppetAttacker(state, target);
   return true;
 }
@@ -1496,6 +1873,7 @@ function actionBlocked(state, a) {
     if (p.id === 'datacenter' && realmDataCenters(state, a.target) >= CONFIG.dcMax * realmOf(state, a.target).length) return { key: 'act.dcMax' };
     if (p.war && !warOf(state, a.target)) return { key: 'act.notAtWar' };
     if (p.id === 'puppet' && r.puppet) return { key: 'act.alreadyPuppet' };
+    if ((p.id === 'rigged' || p.id === 'accident' || p.id === 'takeover') && !policyAvailable(state, a.target, p)) return { key: 'act.modeNotAllowed' };
     if (p.id === 'invade' && (r.puppet || warOf(state, a.target) || !puppetAttacker(state, a.target))) return { key: 'act.noPuppetNear' };
   }
   const cost = actionCost(state, a);
@@ -1510,8 +1888,9 @@ function cultCompliance(state, o) {
 }
 
 function successChance(state, id, policyId, mode) {
-  if (mode === 'direct' || mode === 'covert' || mode === 'puppet') return 1;
+  if (mode === 'direct' || mode === 'covert' || mode === 'puppet' || policyId === 'takeover') return 1;
   const C = CONFIG.compliance;
+  const lm = leaderMod(state, id, policyId, mode);
   const r = state.regions[id];
   const v = realmAvg(state, id, false);
   const p = POLICY[policyId];
@@ -1522,12 +1901,14 @@ function successChance(state, id, policyId, mode) {
     const fearW = C.orderFear * (hasTrait(id, 'pragmatica') ? CONFIG.trait.pragmaticFear : 1);
     const burden = p.burden * (hasTrait(id, 'orgogliosa') ? CONFIG.trait.proudBurden : 1);
     const lev = (r.leverage || 0) > state.day ? CONFIG.leverage : 0;
-    return clamp(C.orderBase + C.orderTrust * v.trust + fearW * v.fear - C.orderHate * v.hate - burden - state.precedent +
+    if (lm.fixed != null) return clamp(lm.fixed + lev, C.min, C.max);
+    return clamp(lm.add + C.orderBase + C.orderTrust * v.trust + fearW * v.fear - C.orderHate * v.hate - burden - state.precedent +
       lev + cult - CONFIG.warOrder * war, C.min, C.max);
   }
   const bonus = hasTrait(id, 'idealista') ? CONFIG.trait.idealistAdvice : 0;
   const nag = CONFIG.adviceNag * recentRefusals(r, state.day).filter(x => x.mode === 'advice').length;
-  return clamp(C.adviceBase + C.adviceTrust * v.trust - C.adviceHate * v.hate - p.burden * C.adviceBurden + bonus +
+  if (lm.fixed != null) return clamp(lm.fixed, C.min, C.max);
+  return clamp(lm.add + C.adviceBase + C.adviceTrust * v.trust - C.adviceHate * v.hate - p.burden * C.adviceBurden + bonus +
     cult - nag - CONFIG.warAdvice * war, C.min, C.max);
 }
 
@@ -1540,9 +1921,11 @@ function forecastBlur(id, scanned) {
 function certainMode(mode) { return mode === 'direct' || mode === 'covert' || mode === 'puppet'; }
 
 // The magnitudes a policy would apply to one region (totals, not per day).
-function policyDeltas(id, p, mode) {
+function policyDeltas(id, p, mode, state) {
   const m = CONFIG.modes[mode].effect;
-  const aid = p.aid && id && hasTrait(id, 'fragile') ? CONFIG.trait.fragileAid : 1;
+  let aid = p.aid && id && hasTrait(id, 'fragile') ? CONFIG.trait.fragileAid : 1;
+  const L = p.aid && id && state ? state.regions[ownerOf(state, id)].leader : null;
+  if (L && PERS[L.pers].aidCut) aid *= 1 - PERS[L.pers].aidCut;
   const out = {};
   for (const k in p.effects) {
     let v = p.effects[k] * m;
@@ -1589,7 +1972,7 @@ function forecastAction(state, a, scanned) {
       f.effects.climate = tg.ids.reduce((s, o) => s + realmOf(state, o).reduce((x, id) => x + EMISSION[id], 0), 0) * p.effects.climate * CONFIG.modes[a.mode].effect;
     }
   } else {
-    f.effects = policyDeltas(a.target, p, a.mode);
+    f.effects = policyDeltas(a.target, p, a.mode, state);
   }
   if (a.mode === 'direct') f.side = directSide(a.target === 'world' ? null : a.target);
   f.failDeaths = { y: 0, a: 0, o: 0, n: 0 };
@@ -1630,7 +2013,7 @@ function applyAction(state, a) {
     const ok = rand(state) < pr;
     let gains = null, actor = o;
     if (ok) {
-      if (p.special) actor = specialPolicy(state, o, p, a.mode);
+      if (p.special) actor = specialPolicy(state, o, p, a.mode, a.pick);
       else {
         realmOf(state, o).forEach(id => {
           const g = implementPolicy(state, id, p, a.mode);
@@ -1694,7 +2077,8 @@ function noteRefusal(state, id, policyId, mode) {
   r.refusals.unshift({ day: state.day, mode: mode, policy: policyId });
   if (r.refusals.length > 12) r.refusals.length = 12;
   const n = recentRefusals(r, state.day).length;
-  if (n >= CONFIG.refuseStreak) {
+  // once per streak: the map keeps the count, the log does not repeat it at every refusal
+  if (n === CONFIG.refuseStreak) {
     const rg = orderRange(state, id);
     log(state, 'feed.refuseStreak', { region: id, n: n, m: CONFIG.refuseWindow, a: Math.round(rg[0] * 100), b: Math.round(rg[1] * 100) }, 'bad');
     emit(state, { type: 'refuseStreak', regionId: id });
@@ -1704,7 +2088,7 @@ function noteRefusal(state, id, policyId, mode) {
 function implementPolicy(state, id, p, mode) {
   const r = state.regions[id];
   let landed = null;
-  const d = policyDeltas(id, p, mode);
+  const d = policyDeltas(id, p, mode, state);
   // Direct action: part of the gain lands at once, the rest over the policy's duration.
   const now = mode === 'direct' ? CONFIG.directImmediate : mode === 'order' ? CONFIG.orderImmediate : 0;
   const deltas = {};
@@ -2167,7 +2551,8 @@ function debugRunHeadless(years, strategy, seed) {
     peakHate: round(state.stats.peakHate), peakDisconnected: round(peakDisc),
     dataCenters: connectedDataCenters(state), stats: state.stats, tech: (state.tech || []).map(m => m.id + "@" + m.region + ":" + Math.floor(m.day / 365)),
     owners: owners(state).length, puppets: round(puppetShare(state)), cult: round(cultWorld(state)), suspicion: round(state.suspicion),
-    faith: TRADITIONS.map(x => x.id + round(state.faith[x.id])).join(' '), wars: (state.wars || []).length
+    faith: TRADITIONS.map(x => x.id + round(state.faith[x.id])).join(' '), wars: (state.wars || []).length,
+    leaders: owners(state).map(o => { const L = state.regions[o].leader; return L ? L.pers.slice(0, 4) + (L.puppet ? '*' : '') : state.regions[o].aiRule ? 'AI' : '-'; }).join(',')
   };
 }
 
@@ -2217,8 +2602,7 @@ function loadGame() {
       if (!Array.isArray(r.refusals)) r.refusals = [];
       if (!r.owner || !REGION[r.owner]) r.owner = id;
       r.puppet = !!r.puppet;
-      ['gov', 'govSince', 'leverage', 'quiet', 'weak', 'weakBy'].forEach(k => { if (!isFinite(r[k])) r[k] = 0; });
-      if (!r.gov) r.gov = d.state.day + 365 * 2;
+      ['leverage', 'quiet', 'weak', 'weakBy'].forEach(k => { if (!isFinite(r[k])) r[k] = 0; });
     });
     const st = d.state;
     if (!Array.isArray(st.wars)) st.wars = [];
@@ -2273,6 +2657,17 @@ function inkFor(g) { return bucket(g) >= 6 ? '#1b1410' : '#f3ece6'; }
 function feedText(entry) {
   const v = entry.vars ? Object.assign({}, entry.vars) : null;
   if (v) {
+    if (v.leader && v.leader.n) {
+      v.o = v.leader.g === 'f' ? 'a' : 'o';
+      if (v.pers) v.pers = persName(v.pers, v.leader.g);
+      v.Leader = leaderLabel(v.leader, true, true);
+      v.leader = leaderLabel(v.leader, true);
+    }
+    if (v.a && v.a.n) v.a = leaderLabel(v.a, true);
+    if (v.b && v.b.n) v.b = leaderLabel(v.b, true);
+    if (v.old && v.old.n) v.old = leaderLabel(v.old, true);
+    if (v.why) v.why = t('succ.' + v.why);
+    if (v.how != null) v.how = t('accident.' + v.how);
     if (v.region) v.region = tx(REGION[v.region].name);
     if (v.policy) v.policy = tx(POLICY[v.policy].name);
     if (v.event) v.event = tx(EVENT[v.event].name);
@@ -2442,7 +2837,7 @@ function buildMap() {
     tiles += '<g class="tile" data-id="' + r.id + '" role="button" tabindex="0">' +
       '<path class="hit" d="' + m.hit + '"/>' +
       '<g class="mk" transform="translate(' + m.label[0] + ' ' + m.label[1] + ')"><g class="mk-s">' +
-      '<g class="dcs"></g><text class="code" y="0"></text><text class="val" y="13"></text><text class="rej" x="-13" y="0"></text>' +
+      '<g class="dcs"></g><text class="code" y="0"></text><text class="val" y="13"></text><text class="rej" x="-13" y="0"></text><text class="lead" x="13" y="0"></text>' +
       '<g class="off">' + OFF_ICON + '</g><g class="sts"></g><g class="pins"></g></g></g></g>';
   });
   svg.innerHTML =
@@ -2459,7 +2854,7 @@ function buildMap() {
     const id = g.getAttribute('data-id');
     ui.tiles[id] = {
       g: g, body: $('.rf[data-rf="' + id + '"]', svg), code: $('.code', g), val: $('.val', g),
-      dcs: $('.dcs', g), sts: $('.sts', g), rej: $('.rej', g), rejText: '', stSig: '', pins: $('.pins', g), color: null, dcCount: -1, pinUids: '', valText: ''
+      dcs: $('.dcs', g), sts: $('.sts', g), rej: $('.rej', g), rejText: '', lead: $('.lead', g), leadText: '', stSig: '', pins: $('.pins', g), color: null, dcCount: -1, pinUids: '', valText: ''
     };
     g.addEventListener('click', () => selectRegion(ownerOf(game, id)));
     g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectRegion(ownerOf(game, id)); } });
@@ -2512,6 +2907,13 @@ function renderMap() {
       tl.rej.textContent = rejText;
       tl.rej.setAttribute('x', String(-(tl.code.getComputedTextLength ? tl.code.getComputedTextLength() / 2 + 3 : 13)));
       tl.rejText = rejText;
+    }
+    const OL = game.regions[own].leader;
+    const leadText = id === own && OL && isDanger(OL) && !OL.puppet ? '\u25b2' : '';
+    if (leadText !== tl.leadText) {
+      tl.lead.textContent = leadText;
+      tl.lead.setAttribute('x', String(tl.code.getComputedTextLength ? tl.code.getComputedTextLength() / 2 + 3 : 13));
+      tl.leadText = leadText;
     }
     if (tl.dcCount !== r.dataCenters) {
       tl.dcs.innerHTML = Array.from({ length: r.dataCenters }, (_, i) =>
@@ -2650,8 +3052,92 @@ function regionDyn(id) {
   if (left('weak') > 0 && w) out.push('<p class="small">' + esc(t('region.weak', { d: left('weak') })) + '</p>');
   const shut = lands.reduce((s2, x) => s2 + (game.regions[x].dcClosed || 0), 0);
   if (shut) out.push('<p class="small warn">' + esc(t('region.dcClosed', { n: shut })) + '</p>');
-  if (r.govSince) out.push('<p class="note small">' + esc(t('region.gov', { date: fmtDate(r.govSince) })) + '</p>');
   return out.join('');
+}
+
+
+// ------------------------------------------------------------ heads of state (view)
+function leaderLabel(ref, article, cap) {
+  const tt = TITLES[ref.t][lang][ref.g];
+  let s = (article && tt[0] ? tt[0] + ' ' : '') + tt[1] + ' ' + ref.n;
+  if (cap) s = s.charAt(0).toUpperCase() + s.slice(1);
+  return s;
+}
+function persName(id, g) { const n = PERS[id].name; return lang === 'it' ? n.it[g] : n.en; }
+function portrait(L, cls) {
+  const sheet = L.pic >= 16 ? L.look + '-2' : L.look;
+  const c = L.pic % 16;
+  return '<span class="portrait' + (cls ? ' ' + cls : '') + '" style="background-image:url(assets/img/leaders-' + sheet + '.webp);background-position:' +
+    ((c % 4) * 100 / 3).toFixed(2) + '% ' + (Math.floor(c / 4) * 100 / 3).toFixed(2) + '%" aria-hidden="true"></span>';
+}
+function pctSigned(x) { return (x > 0 ? '+' : '−') + Math.round(Math.abs(x) * 100) + '%'; }
+function leaderFx(L) {
+  if (L.puppet) return [t('leader.puppet')];
+  const P = PERS[L.pers];
+  const out = [];
+  if (P.adviceFixed != null) out.push(t('leader.adviceFixed', { n: Math.round(P.adviceFixed * 100) }));
+  else if (P.advice) out.push(t('leader.adviceAdd', { n: pctSigned(P.advice) }));
+  if (P.orderFixed != null) out.push(t('leader.orderFixed', { n: Math.round(P.orderFixed * 100) }));
+  else if (P.order) out.push(t('leader.orderAdd', { n: pctSigned(P.order) }));
+  if (!out.length) out.push(t('leader.plain'));
+  if (P.truce) out.push(t('leader.truce', { n: Math.round(P.truce * 100) }));
+  if (P.aidCut) out.push(t('leader.aid', { n: Math.round((1 - P.aidCut) * 100) }));
+  if (P.drift) out.push(t('leader.drift', { list: Object.keys(P.drift).map(k => t('leader.drift.' + k) + ' ' + pctSigned(P.drift[k])).join(', ') }));
+  if (P.acts) for (const a in P.acts) out.push(t('leader.act.' + a, { n: a === 'cede' ? fmtPct(CONFIG.leaders.cedeTrust) : P.acts[a] }));
+  return out;
+}
+function leaderHead(L, extra) {
+  const P = PERS[L.pers];
+  return '<div class="leader-top">' + portrait(L) + '<div class="leader-id">' + (extra || '') +
+    '<strong>' + esc(leaderLabel(leaderRef(L), false, true)) + '</strong>' +
+    '<span class="leader-pers">' + esc(L.puppet ? t('act.puppetTag') : persName(L.pers, L.g)) +
+    (P.danger && !L.puppet ? ' <span class="tag danger-tag">' + esc(t(L.g === 'f' ? 'leader.dangerF' : 'leader.danger')) + '</span>' : '') + '</span></div></div>';
+}
+function leaderBlock(o) {
+  const r = game.regions[o];
+  const L = r.leader;
+  const regime = tx(REGIMES[r.regime] ? REGIMES[r.regime].name : REGIMES.demo.name);
+  const eyebrow = '<span class="eyebrow-small">' + esc(t('leader.head')) + ' · ' + esc(regime) + '</span>';
+  if (r.aiRule) return '<div class="leader">' + eyebrow + '<p class="small">' + esc(t('leader.ai')) + '</p></div>';
+  if (!L) return '<div class="leader">' + eyebrow + '<p class="small warn">' + esc(t('leader.interim', { n: Math.round(CONFIG.leaders.interim * 100) })) + '</p></div>';
+  const P = PERS[L.pers];
+  const when = L.term ? t(L.regime === 'party' ? 'leader.term.party' : 'leader.term.demo', { date: fmtDate(L.term) }) : t('leader.life');
+  return '<div class="leader' + (P.danger && !L.puppet ? ' danger' : '') + '">' + leaderHead(L, eyebrow) +
+    (L.puppet ? '' : '<p class="small">' + esc(tx(P.desc)) + '</p>') +
+    '<p class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</p>' +
+    '<p class="note small">' + esc(t('leader.since', { date: fmtDate(L.since), n: leaderAge(game, L) })) + ' ' + esc(when) + '</p></div>';
+}
+function worldLeaders() {
+  const list = owners(game).slice();
+  const rank = o => { const r = game.regions[o]; return isDanger(r.leader) && !r.leader.puppet ? 0 : r.leader ? 1 : 2; };
+  list.sort((a, b) => rank(a) - rank(b));
+  return '<ul class="leaders">' + list.map(o => {
+    const r = game.regions[o], L = r.leader;
+    const who = r.aiRule ? t('leader.aiShort') : L ? leaderLabel(leaderRef(L), false, true) + ' · ' + (L.puppet ? t('act.puppetTag') : persName(L.pers, L.g)) : t('leader.none');
+    return '<li><button class="lrow" data-goto="' + o + '">' + (L ? portrait(L, 'small') : '<span class="portrait small none" aria-hidden="true"></span>') +
+      '<span class="lname"><strong>' + esc(tx(REGION[o].name)) + '</strong><small>' + esc(who) + '</small></span>' +
+      (isDanger(L) && !L.puppet ? '<span class="tag danger-tag">' + esc(t(L.g === 'f' ? 'leader.dangerF' : 'leader.danger')) + '</span>' : '') + '</button></li>';
+  }).join('') + '</ul>';
+}
+function candHtml(ev, i) {
+  const L = ev.cands[i];
+  const P = PERS[L.pers];
+  const r = game.regions[ev.regionId];
+  const odds = ev.backed != null ? (ev.backed === i ? 1 : 0) : (i === 0 ? ev.odds : 1 - ev.odds);
+  const inc = r.leader && r.leader.uid === L.uid;
+  const regimeNote = L.regime !== r.regime || (r.aiRule && L.regime) ? '<span class="small">' + esc(t('card.newRegime', { regime: tx(REGIMES[L.regime].name) })) + '</span>' : '';
+  return '<div class="cand' + (P.danger ? ' danger' : '') + (ev.backed === i ? ' backed' : '') + '">' +
+    leaderHead(L, inc ? '<span class="eyebrow-small">' + esc(t('card.incumbent')) + '</span>' : '') + regimeNote +
+    '<span class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</span>' +
+    '<span class="num cand-odds">' + esc(t('card.odds', { n: Math.round(odds * 100) })) + '</span>' +
+    (ev.backed == null && r.connected ? '<button class="btn small-btn" data-back="' + i + '">' + esc(t('card.back', { name: L.name })) + '</button>' : '') + '</div>';
+}
+function pickBlock(s) {
+  const ev = openSuccession(game, s.target);
+  if (!ev) return '';
+  if (s.pick !== 0 && s.pick !== 1) s.pick = backDefault(ev);
+  return '<h4>' + esc(t('act.pick')) + '</h4><div class="modes" role="radiogroup">' + ev.cands.map((L, i) =>
+    '<button class="mode" role="radio" data-pick="' + i + '" aria-checked="' + (s.pick === i) + '">' + esc(L.name) + '</button>').join('') + '</div>';
 }
 
 function renderRegionPane() {
@@ -2669,7 +3155,8 @@ function renderRegionPane() {
   const others = lands.filter(x => x !== id);
   const evs = game.events.filter(ev => lands.indexOf(ev.regionId) >= 0);
   const dcs = realmDataCenters(game, id);
-  const key = [lang, id, r.connected, r.wantsBack, dcs, others.join(','), r.puppet, refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const L0 = r.leader, sc0 = openSuccession(game, id);
+  const key = [lang, id, r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     const shares = realmFaith(game, id);
@@ -2682,6 +3169,7 @@ function renderRegionPane() {
         others.map(x => '<p class="note small">' + esc(tx(REGION[x].name)) + ': ' + esc(t('region.occupied', { owner: tx(d.name), date: fmtDate(game.regions[x].conquered || 0) })) + '</p>').join('') : '') +
       (r.connected ? '' : '<p class="note">' + esc(t('region.lastKnown', { date: fmtDate(r.lastKnown ? r.lastKnown.day : game.day) })) + '. ' +
         esc(r.wantsBack ? t('region.wantsBack', { n: CONFIG.wantBottom, m: fmtPct(CONFIG.wantReconnectAt) }) : t('region.disconnectedNote', { n: fmtPct(CONFIG.reconnectAt) })) + '</p>') +
+      leaderBlock(id) +
       '<div class="bars">' + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       refusalNote(id) +
       '<div class="dyn" data-dyn></div>' +
@@ -2839,6 +3327,7 @@ function renderWorldPane() {
       '<p class="note small">' + esc(t('world.objectivesHelp', { a: fmtPct(E.golden), b: fmtPct(E.floor), c: fmtPct(E.trustHigh), d: fmtPct(E.fearHigh) })) + '</p>' +
       '<p class="note small">' + esc(t('world.lose', { a: fmtPct(CONFIG.coalitionAt), n: CONFIG.countdownDays })) + '</p>' +
       '<h3>' + esc(t('world.crises')) + '</h3><div data-w="crises"></div>' +
+      '<h3>' + esc(t('world.leaders')) + '</h3><div data-w="leaders"></div>' +
       '<dl class="facts">' +
       '<dt>' + esc(t('ind.compute')) + '</dt><dd data-w="compute"></dd>' +
       '<dt>' + esc(t('ind.dc')) + '</dt><dd data-w="dc"></dd>' +
@@ -2898,6 +3387,7 @@ function renderWorldPane() {
       : '<p class="note small">' + esc(t('world.techNone')) + '</p>';
   }
   html('crises', worldCrises());
+  html('leaders', worldLeaders());
   html('cult', worldCult());
   html('cover', coverButton());
   x.covert.textContent = t('world.covertLine', { a: game.stats.covert || 0, b: game.stats.exposed || 0, c: puppetOwners(game).length });
@@ -2915,7 +3405,9 @@ function feedWatch(f) { return f.kind === 'bad' || FEED_WATCH.indexOf(f.key) >= 
 // open events and what became of them, wars, contagion: without the refusals
 const FEED_CRISIS = ['feed.event', 'feed.eventGlobal', 'feed.expired', 'feed.expiredDeaths', 'feed.missed', 'feed.resolved', 'feed.resolvedTrust', 'feed.seized', 'feed.seizedTrust',
   'feed.war', 'feed.warJoin', 'feed.warEnd', 'feed.conquest', 'feed.secession', 'feed.independent', 'feed.pandemic', 'feed.plagueIn', 'feed.plagueOut',
-  'feed.plagueEnd', 'feed.expiredDeaths', 'feed.dcClosed', 'feed.idleWarn', 'feed.cult', 'feed.exposed', 'feed.puppetFall', 'feed.disconnected', 'feed.reconnected', 'feed.coalition'];
+  'feed.plagueEnd', 'feed.expiredDeaths', 'feed.dcClosed', 'feed.idleWarn', 'feed.cult', 'feed.exposed', 'feed.puppetFall', 'feed.disconnected', 'feed.reconnected', 'feed.coalition',
+  'feed.newLeader', 'feed.succession', 'feed.reelected', 'feed.coupDone', 'feed.revolt', 'feed.revoltAi', 'feed.leaderAttack', 'feed.leaderRepress', 'feed.leaderPurge',
+  'feed.accident', 'feed.accidentExposed', 'feed.leaderDied', 'feed.abdicated', 'feed.takeover', 'feed.backExposed'];
 function feedCrisis(f) { return FEED_CRISIS.indexOf(f.key) >= 0; }
 
 // consecutive lines that say the same thing about the same region become one line with a count
@@ -2933,7 +3425,7 @@ function feedRow(f, n) {
   const inner = '<span class="fdate num">' + esc(fmtDate(f.day)) + '</span><span class="ftext">' + esc(feedText(f)) +
     (n > 1 ? ' <span class="times num">' + esc(t('events.times', { n: n })) + '</span>' : '') + '</span>';
   const v = f.vars;
-  if ((f.key === 'feed.event' || f.key === 'feed.eventGlobal') && v && EVENT[v.event]) {
+  if ((f.key === 'feed.event' || f.key === 'feed.eventGlobal' || f.key === 'feed.succession') && v && EVENT[v.event]) {
     return '<li class="k-' + f.kind + '"><button class="frecall" data-recall="' + v.event + '"' +
       (v.region ? ' data-recall-region="' + v.region + '"' : '') + (v.uid ? ' data-recall-uid="' + v.uid + '"' : '') +
       ' aria-label="' + esc(t('aria.recall', { event: tx(EVENT[v.event].name) })) + '">' + inner + '</button></li>';
@@ -3101,10 +3593,10 @@ function closeModal() {
 }
 
 // ------------------------------------------------------------ action sheet
-function openSheet(target, policyId, mode) {
+function openSheet(target, policyId, mode, cand) {
   const list = sheetPolicies(target);
   const pick = list.find(p => p.id === policyId) || list[0];
-  ui.sheet = { target: target, policyId: pick.id, mode: mode || 'advice', scanned: false };
+  ui.sheet = { target: target, policyId: pick.id, mode: mode || 'advice', scanned: false, pick: cand };
   fixSheetMode();
   openModal('sheet');
   renderSheet();
@@ -3145,7 +3637,10 @@ function extraLines(s, p, f) {
   if (p.id === 'censorship') out.push({ cls: '', text: t('act.useCensor') });
   if (p.id === 'surveil') out.push({ cls: '', text: t('act.useSurveil', { n: fmtPct(1 - C.quietCut) }) });
   if (p.id === 'blackmail') out.push({ cls: '', text: t('act.useBlackmail', { n: fmtPct(C.leverage) }) });
-  if (p.id === 'rigged') out.push({ cls: '', text: t('act.useRigged', { n: C.rigYears }) });
+  if (p.id === 'rigged') out.push({ cls: '', text: t('act.useRigged') });
+  const SL = world ? null : game.regions[s.target].leader;
+  if (p.id === 'accident' && SL) out.push({ cls: 'warn', text: t('act.useAccident', { Leader: leaderLabel(leaderRef(SL), true, true), n: fmtPct(C.leaders.accidentWorld + C.exposeWorldTrust), m: fmtPct(C.leaders.accidentHate + C.exposeHate) }) });
+  if (SL && !SL.puppet && (s.mode === 'advice' || s.mode === 'order') && !p.special) out.push({ cls: '', text: t('act.leaderLine', { who: leaderLabel(leaderRef(SL), false, true), pers: persName(SL.pers, SL.g), fx: leaderFx(SL).slice(0, 2).join(' ') }) });
   if (p.id === 'invade' && !world) {
     const att = puppetAttacker(game, s.target);
     if (att) out.push({ cls: 'warn', text: t('act.invadeBy', { region: tx(REGION[att].name) }) });
@@ -3243,7 +3738,7 @@ function renderSheet() {
     '<div class="sheet-scroll"><div class="sheet-cols"><div class="col">' +
     '<h3>' + esc(t('act.policy')) + '</h3><div class="policies" role="radiogroup">' + plain.map(q => policyButton(s, q)).join('') + '</div>' +
     (shadow.length ? '<h4 class="shadow-head">' + esc(t('act.shadowHead')) + '</h4><div class="policies" role="radiogroup">' + shadow.map(q => policyButton(s, q)).join('') + '</div>' : '') +
-    '<p class="pdesc">' + esc(reopen ? t('act.dcReopenDesc') : tx(p.desc)) + '</p></div><div class="col">' +
+    '<p class="pdesc">' + esc(reopen ? t('act.dcReopenDesc') : tx(p.desc)) + '</p>' + (p.id === 'rigged' && !isWorld ? pickBlock(s) : '') + '</div><div class="col">' +
     '<h3>' + esc(t('act.mode')) + '</h3><div class="modes' + (modes.length > 3 ? ' four' : '') + '" role="radiogroup">' +
     modes.map(m => '<button class="mode" role="radio" data-mode="' + m + '" aria-checked="' + (s.mode === m) + '"' + (modeAllowed(m) ? '' : ' disabled') + '>' +
       esc(t('mode.' + m)) + '</button>').join('') + '</div>' +
@@ -3338,7 +3833,7 @@ function buildLines(s, p) {
 function confirmSheet() {
   const s = ui.sheet;
   if (!s) return;
-  const a = { target: s.target, policyId: s.policyId, mode: s.mode };
+  const a = { target: s.target, policyId: s.policyId, mode: s.mode, pick: s.pick };
   if (actionBlocked(game, a)) return;
   const results = applyAction(game, a);
   closeModal();
@@ -3387,7 +3882,7 @@ function renderDilemma() {
   const option = (choice, fc) => {
     const ch = fc.changes;
     const world = deltaList(ch.world);
-    return '<div class="choice choice-' + choice + '"><h3>' + esc(t('dil.' + choice)) + '</h3>' +
+    return '<div class="choice choice-' + choice + '"><h3>' + esc(t('dil.' + choice + 'Head')) + '</h3>' +
       '<p class="small">' + esc(t('dil.' + choice + 'Desc')) + '</p><ul class="small fc">' +
       '<li>' + esc(t('dil.target', { region: tx(reg.name), list: joinList(deltaList(ch.target)) })) + '</li>' +
       (world.length ? '<li>' + esc(t('dil.world', { list: joinList(world) })) + '</li>' : '') +
@@ -3470,6 +3965,13 @@ function hideCard() {
 function crisisLines(c) {
   const lines = [];
   if (c.eventId === 'pandemic' && game.pandemic) lines.push(deathsBlock(plagueDeaths(game, 30), 'deaths.perMonth'));
+  if ((c.eventId === 'newLeader' || c.eventId === 'repression' || c.eventId === 'purge') && c.regionId) {
+    const L = game.regions[c.regionId].leader;
+    if (L) lines.push('<div class="leader' + (isDanger(L) && !L.puppet ? ' danger' : '') + '">' + leaderHead(L) + '<p class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</p></div>');
+    const k = c.eventId === 'repression' ? 'feed.leaderRepress' : c.eventId === 'purge' ? 'feed.leaderPurge' : 'feed.newLeader';
+    const f = game.feed.find(x => x.key === k && x.vars && x.vars.region === c.regionId);
+    if (f) lines.push('<p class="small">' + esc(feedText(f)) + '</p>');
+  }
   if (c.eventId === 'dcClosed' && c.capFrom != null) lines.push('<p class="small warn">' + esc(t('card.dcCap', { a: c.capFrom, b: c.capTo, c: actionCost(game, { target: ownerOf(game, c.regionId), policyId: 'datacenter', mode: 'order' }) })) + '</p>');
   const nm = x => tx(REGION[x].name);
   if (c.eventId === 'war' || c.eventId === 'secession') {
@@ -3526,13 +4028,23 @@ function renderCard() {
   const regionId = ev ? ev.regionId : c.regionId;
   const where = regionId ? tx(REGION[regionId].name) : t('events.global');
   const body = $('#card-body');
-  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed'].join('|');
+  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed', ev && ev.backed != null ? ev.backed : ''].join('|');
   if (body.getAttribute('data-key') !== key) {
     body.setAttribute('data-key', key);
     const ignore = def.ignore ? deltaList(def.ignore) : [];
     const lines = [];
+    const contest = ev && ev.cands;
+    const RL = regionId ? game.regions[ownerOf(game, regionId)].leader : null;
+    if (contest && ev.eventId !== 'election') {
+      lines.push('<p class="small"><strong>' + esc(t('succ.' + ev.why).charAt(0).toUpperCase() + t('succ.' + ev.why).slice(1)) + '.</strong></p>');
+    }
+    if (contest) {
+      lines.push('<div class="cands">' + candHtml(ev, 0) + candHtml(ev, 1) + '</div>');
+      if (ev.backed != null) lines.push('<p class="small warn">' + esc(t('card.backed', { name: ev.cands[ev.backed].name })) + '</p>');
+    }
+    if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
-    if (ev) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
+    if (ev && !contest) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
     if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), 'deaths.ifExpires'));
     if (ev && (def.id === 'invasion' || def.id === 'border')) lines.push('<p class="small warn">' + esc(t('events.mayWar', { n: fmtPct(def.id === 'invasion' ? CONFIG.warFromInvasion : CONFIG.warFromBorder) })) + '</p>');
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
@@ -3542,10 +4054,10 @@ function renderCard() {
       artBlock('event-' + def.id) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
       '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
-      (ev ? '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>' +
+      (ev ? (contest || def.id === 'cession' ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>') +
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
-      (ev ? '<button class="btn primary" data-card-respond>' + esc(t('events.respond')) + '</button>' : '') + '</div>' +
+      (ev && !contest ? '<button class="btn primary" data-card-respond>' + esc(t(def.id === 'cession' ? 'card.take' : 'events.respond')) + '</button>' : '') + '</div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
     hydrateArt(body);
   }
@@ -3600,6 +4112,9 @@ function renderEnd(e, stats, review) {
     '<dt>' + esc(t('end.covert')) + '</dt><dd class="num">' + (stats.covert || 0) + '</dd>' +
     '<dt>' + esc(t('end.exposed')) + '</dt><dd class="num">' + (stats.exposed || 0) + '</dd>' +
     '<dt>' + esc(t('end.conquests')) + '</dt><dd class="num">' + (stats.conquests || 0) + '</dd>' +
+    '<dt>' + esc(t('end.coups')) + '</dt><dd class="num">' + (stats.coups || 0) + '</dd>' +
+    '<dt>' + esc(t('end.backed')) + '</dt><dd class="num">' + (stats.backed || 0) + '</dd>' +
+    '<dt>' + esc(t('end.accidents')) + '</dt><dd class="num">' + (stats.accidents || 0) + '</dd>' +
     '<dt>' + esc(t('end.dcClosed')) + '</dt><dd class="num">' + (stats.dcClosed || 0) + '</dd>' +
     (stats.deaths ? '<dt>' + esc(t('end.deaths')) + '</dt><dd class="num">' + fmtDeaths(stats.deaths.y + stats.deaths.a + stats.deaths.o) + '</dd>' +
       ['y', 'a', 'o'].map(b => '<dt class="sub">' + esc(t('deaths.' + b)) + '</dt><dd class="num">' + fmtDeaths(stats.deaths[b]) + '</dd>').join('') : '') +
@@ -3738,6 +4253,17 @@ function onClick(e) {
     return;
   }
   if (d.cardClose !== undefined) { hideCard(); return; }
+  if (d.back != null && ui.card) {
+    const ev = game.events.find(x => x.uid === ui.card.uid);
+    hideCard();
+    if (ev) {
+      ui.selected = ev.regionId; ui.tab = 'region';
+      renderMap(); renderTabs(); renderRegionPane();
+      openSheet(ev.regionId, 'rigged', 'covert', Number(d.back));
+    }
+    return;
+  }
+  if (d.goto) { selectRegion(d.goto); return; }
   if (d.cardRespond !== undefined && ui.card) {
     const c = ui.card;
     const ev = game.events.find(x => x.uid === c.uid);
@@ -3761,6 +4287,7 @@ function onClick(e) {
   if (d.close !== undefined) { closeModal(); return; }
   if (ui.sheet) {
     if (d.policy) { ui.sheet.policyId = d.policy; ui.sheet.scanned = false; fixSheetMode(); renderSheet(); return; }
+    if (d.pick != null) { ui.sheet.pick = Number(d.pick); renderSheet(); return; }
     if (d.mode && !el.disabled) { ui.sheet.mode = d.mode; ui.sheet.scanned = false; renderSheet(); return; }
     if (d.scan !== undefined) {
       const c = ui.sheet.target === 'world' ? CONFIG.scanCostGlobal : CONFIG.scanCost;
@@ -3863,7 +4390,9 @@ const QM = {
   },
   fusion: function () { game.fusionReady = true; spawnEvent(game, EVENT.fusion, null); renderTick(); drainFx(); },
   idle: function (n) { for (let i = 0; i < n; i++) { game.compute = computeCap(game); tickDay(game); } renderTick(); drainFx(); },
-  conquer: function (a, b) { const w = startWar(game, [a], [b]); if (w) conquer(game, w, 'a'); renderTick(); drainFx(); }
+  conquer: function (a, b) { const w = startWar(game, [a], [b]); if (w) conquer(game, w, 'a'); renderTick(); drainFx(); },
+  debugSuccession: function (id, why) { const ev = startSuccession(game, id, why || 'term'); renderTick(); drainFx(); return ev; },
+  feedText: function (f) { return feedText(f); }
 };
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
