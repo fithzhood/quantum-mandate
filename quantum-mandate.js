@@ -556,7 +556,7 @@ function eventDeaths(state, ev) {
   if (!k || !r) return out;
   const C = CONFIG.deaths;
   const frail = clamp(C.frailBase - r.health, C.frailMin, C.frailMax);
-  const n = k.rate * REGION[ev.regionId].pop * frail * hitMult(ev.regionId);
+  const n = k.rate * REGION[ev.regionId].pop * frail * hitMult(ev.regionId) * (preventOn(state, ev.regionId, ev.eventId) ? CHOICE_CONFIG.prevent.deaths : 1);
   const age = AGE[ev.regionId];
   for (const c in k.mix) {
     const w = DEATH_PROFILE[c];
@@ -885,7 +885,7 @@ function applyDeltas(state, id, deltas, mult, scar) {
 function hitMult(id) { return hasTrait(id, 'fragile') ? CONFIG.trait.fragileHit : 1; }
 
 function updateEvents(state) {
-  const keep = [];
+  const keep = [], grown = [];
   state.events.forEach(ev => {
     if (state.day >= ev.deadline && (ev.eventId === 'election' || ev.eventId === 'succession')) {
       ev.done = true;
@@ -919,9 +919,11 @@ function updateEvents(state) {
       if (def.id === 'epidemic' && !state.pandemic && rand(state) < CONFIG.pandFromEpidemic) startPandemic(state, ev.regionId);
       if (def.id === 'coup' && rand(state) < CONFIG.leaders.coupFromEvent) coup(state, ownerOf(state, ev.regionId));
       emit(state, { type: 'expired', uid: ev.uid, regionId: ev.regionId });
+      grown.push(ev);
     } else keep.push(ev);
   });
   state.events = keep;
+  grown.forEach(ev => growCrisis(state, ev));   // after the list is rebuilt, or the new crisis would be lost
   state.events.filter(ev => ev.done).forEach(ev => resolveSuccession(state, ev));
   const ramp = 1 + CONFIG.eventRamp * state.day / CONFIG.totalDays;
   if (state.events.length < CONFIG.maxEvents && rand(state) < CONFIG.eventChance * ramp) drawEvent(state);
@@ -991,7 +993,7 @@ function drawEvent(state) {
       const r = Object.assign({}, state.regions[id], faithVars(state, id));
       if (!r.connected || !eventAllowed(def, id, r)) return;
       if (state.events.some(ev => ev.regionId === id && ev.eventId === def.id)) return;
-      const w = eventWeight(def, eventVars(state, r)) * structEventMult(def, r, state);
+      const w = def.unique ? choiceWeight(state, def, id) : eventWeight(def, eventVars(state, r)) * structEventMult(def, r, state) * choiceWeight(state, def, id);
       if (w > 0) { cands.push({ def: def, id: id, w: w }); total += w; }
     });
   });
@@ -1015,6 +1017,7 @@ function spawnEvent(state, def, regionId) {
   }
   if (def.arrive) applyDeltas(state, regionId, def.arrive, hitMult(regionId), true);
   const ev = { uid: state.nextUid++, eventId: def.id, regionId: regionId, start: state.day, deadline: state.day + def.deadline };
+  if (def.unique) { choiceInit(state); state.uniques.push(def.id); }
   if (def.faithHit || def.faithGain) ev.faith = mainFaith(regionId);
   state.events.push(ev);
   log(state, 'feed.event', { region: regionId, event: def.id, uid: ev.uid }, def.good ? 'good' : 'event');
@@ -2553,6 +2556,7 @@ function applyAction(state, a) {
       const lost = state.compute * C.directFailLoss;
       state.compute -= lost;
       log(state, 'feed.directLoss', { c: Math.round(lost) }, 'bad');
+      insurePay(state, lost);
       emit(state, { type: 'directFail' });
     }
     state.directOdds = clamp(state.directOdds + (okN * 2 > results.length ? -C.directOddsStep : C.directOddsFailStep), C.directOddsMin, 1);
@@ -3207,6 +3211,9 @@ function feedText(entry) {
     if (v.venture) v.name = tx(VENTURE[v.venture].name);
     if (v.dday != null) v.d = fmtDate(v.dday);
     if (v.event) v.event = tx(EVENT[v.event].name);
+    if (v.opt) v.opt = t('choice.' + v.opt);
+    if (v.fam) v.fam = t('prev.' + v.fam);
+    if (v.line) v.line = t('res.' + v.line);
     if (v.dead != null) v.dead = fmtDeaths(v.dead);
     if (v.structure) v.structure = STRUCT[v.structure] ? tx(STRUCT[v.structure].name) : v.structure;
     if (v.gains) v.gains = joinList(deltaList(v.gains));
@@ -3708,7 +3715,7 @@ function renderRegionPane() {
   const evs = game.events.filter(ev => lands.indexOf(ev.regionId) >= 0);
   const dcs = realmDataCenters(game, id);
   const L0 = r.leader, sc0 = openSuccession(game, id);
-  const key = [lang, id, takeoverWhy(game, id), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const key = [lang, id, takeoverWhy(game, id), ui.preventArm, game.compute >= preventCost(game, id), JSON.stringify(realmOf(game, id).map(x => game.regions[x].prevent || 0)), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     const shares = realmFaith(game, id);
@@ -3728,7 +3735,7 @@ function renderRegionPane() {
       (takeoverReady(game, id) ? '<p class="small good">' + esc(t('region.takeoverReady.' + takeoverWhy(game, id))) + '</p>' : '') +
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
-      structSection(r) +
+      structSection(r) + preventSection(game, id) +
       '<h3>' + esc(t('region.stance')) + '</h3><ul class="traits">' + d.traits.map(tr =>
         '<li><strong>' + esc(tx(TRAITS[tr].name)) + '</strong> ' + esc(tx(TRAITS[tr].desc)) + '</li>').join('') + '</ul>' +
       '<p class="small">' + esc(faithSum >= 0.2 ? t('region.faiths', { list: faithList(shares) }) : t('region.secular')) + '</p>' +
@@ -3951,6 +3958,7 @@ function renderWorldPane() {
       '<div class="bars">' + barRow('susp', t('world.suspicion')) + '</div><p class="note small">' + esc(t('world.suspicionHelp')) + '</p><div data-w="cover"></div>' +
       '<div class="bars">' + barRow('precedent', t('world.precedent')) + '</div><p class="note small">' + esc(t('world.precedentHelp')) + '</p>' +
       '<div class="bars">' + barRow('directOdds', t('world.directOdds')) + '</div><p class="note small">' + esc(t('world.directOddsHelp')) + '</p>' +
+      '<div data-w="choices"></div>' +
       '<div class="bars">' + barRow('disc', t('world.disconnected')) + '</div><p class="note small">' +
       esc(t('world.coalitionHelp', { a: fmtPct(CONFIG.coalitionAt), b: fmtPct(CONFIG.coalitionStopAt) })) + '</p>' +
       '<h3>' + esc(t('world.record')) + '</h3><dl class="facts">' +
@@ -3982,6 +3990,7 @@ function renderWorldPane() {
   const html = (k, v) => { if (ui.panes.worldHtml[k] !== v) { x[k].innerHTML = v; ui.panes.worldHtml[k] = v; } };
   x.remaining.textContent = t('world.remaining', { n: fmtInt(CONFIG.totalDays - game.day) });
   x.trustWhy.textContent = trustWhyText(game);
+  html('choices', researchSection(game) + insuranceSection(game));
   x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), c: fmtInt(computeCap(game)), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
@@ -4801,12 +4810,14 @@ function renderCard() {
   const regionId = ev ? ev.regionId : c.regionId;
   const where = regionId ? tx(REGION[regionId].name) : t('events.global');
   const body = $('#card-body');
-  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed', ev && ev.backed != null ? ev.backed : '', ev && ev.handsOff ? 'h' : ''].join('|');
+  const key = [lang, c.uid || c.eventId, ev ? 'open' : 'closed', ev && ev.backed != null ? ev.backed : '', ev && ev.handsOff ? 'h' : '', def && def.choice ? def.choice.map(o => optionAvailable(game, o)).join() : ''].join('|');
   if (body.getAttribute('data-key') !== key) {
     body.setAttribute('data-key', key);
     const ignore = def.ignore ? deltaList(def.ignore) : [];
     // what an unanswered crisis leaves behind, said before it happens
     STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) ignore.push(t('card.leaves', { s: tx(st.name) })); });
+    const grows = CHOICE_CONFIG.grow.next[def.id];
+    if (grows && EVENT[grows]) ignore.push(t('card.mayGrow', { event: tx(EVENT[grows].name), n: fmtPct(CHOICE_CONFIG.grow.chance) + '%' }));
     const lines = [];
     const contest = ev && ev.cands;
     $('#card').classList.toggle('wide', !!contest);
@@ -4824,6 +4835,8 @@ function renderCard() {
       if (ev.handsOff) lines.push('<p class="small">' + esc(t(ev.eventId === 'election' ? 'card.handsOffVote' : 'card.handsOffSucc')) + '</p>');
     }
     if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
+    if (ev && ev.grownFrom && EVENT[ev.grownFrom]) lines.push('<p class="small warn">' + esc(t('card.grownFrom', { event: tx(EVENT[ev.grownFrom].name) })) + '</p>');
+    if (ev && def.choice) lines.push(choiceLines(game, ev, def));
     if (ev && CONFIG.eventPrecedent[def.id]) lines.push('<p class="small good">' + esc(t('events.ifPrecedent', { n: Math.round(CONFIG.eventPrecedent[def.id] * 100) })) + '</p>');
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
     if (ev && def.id === 'dcThreat') {
@@ -4838,8 +4851,8 @@ function renderCard() {
         return '<li><button class="btn small-btn" data-serve="' + k + '"' + (off ? ' disabled' : '') + '>' + esc(t('card.out.' + k)) + ' <span class="num">' + o.cost + '</span></button>' +
           '<span class="small">' + esc(t('card.outDesc.' + k)) + ' ' + esc(joinList(fx)) + '.</span></li>';
       }).join('') + '</ul>');
-    } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
-    if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), 'deaths.ifExpires'));
+    } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t(def.choice ? 'deaths.ifNobody' : 'events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
+    if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), def.choice ? 'deaths.ifNobody' : 'deaths.ifExpires'));
     if (ev && def.id === 'epidemic' && !game.pandemic) lines.push('<p class="small warn">' + esc(t('events.mayPandemic', { n: fmtPct(CONFIG.pandFromEpidemic) })) + '</p>');
     if (ev && def.id === 'coup') lines.push('<p class="small warn">' + esc(t('events.mayCoup', { n: fmtPct(CONFIG.leaders.coupFromEvent) })) + '</p>');
     if (ev && def.id === 'disconnectThreat') lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.discIf', { region: tx(REGION[ev.regionId].name), n: fmtPct(CONFIG.disconnectAt * CONFIG.discStay), h: fmtPct(realmAvg(game, ownerOf(game, ev.regionId), false).hate), c: fmtPct(CONFIG.discCalm) })) + '</p>');
@@ -4856,7 +4869,7 @@ function renderCard() {
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
       (ev && def.id === 'reconnectAsk' ? '<button class="btn primary" data-accept-back>' + esc(t('card.acceptBack')) + '</button>' : '') +
-      (ev && !contest && def.id !== 'reconnectAsk' ? '<button class="btn primary" data-card-respond>' + esc(def.id === 'cession' ? t('card.take') : t('events.respondIn', { region: tx(REGION[ownerOf(game, ev.regionId)].name) })) + '</button>' : '') +
+      (ev && !contest && !def.choice && def.id !== 'reconnectAsk' ? '<button class="btn primary" data-card-respond>' + esc(def.id === 'cession' ? t('card.take') : t('events.respondIn', { region: tx(REGION[ownerOf(game, ev.regionId)].name) })) + '</button>' : '') +
 
       (contest && ev.backed == null && !ev.handsOff ? '<button class="btn primary" data-handsoff>' + esc(t('card.handsOff')) + '</button>' : '') + '</div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
@@ -5065,6 +5078,36 @@ function onClick(e) {
   if (d.venture !== undefined) { if (game.venture) showCard({ venture: true }, false); return; }
   if (d.fund !== undefined && !el.disabled) {
     if (fundVenture(game)) { renderTop(); renderTick(); drainFx(); }
+    return;
+  }
+  if (d.choose && ui.card && ui.card.uid && !el.disabled) {
+    const res = chooseOption(game, ui.card.uid, d.choose);
+    if (res) { const f = game.feed.find(x => x.key === 'feed.gambleLost' || x.key === 'feed.gambleWon') || game.feed.find(x => x.key === 'feed.chose'); if (f) toast(feedText(f), res === 'lost' ? 'bad' : ''); hideCard(); renderTick(); renderTop(); }
+    return;
+  }
+  if (d.prevent && !el.disabled) {
+    if (ui.preventArm !== d.prevent) { ui.preventArm = d.prevent; ui.keys.region = null; renderRegionPane(); return; }
+    ui.preventArm = null;
+    const parts = d.prevent.split(':');
+    const evBefore = game.events.map(e => e.uid);
+    if (preventRegion(game, parts[0], parts[1])) {
+      toast(feedText(game.feed.find(x => x.key === 'feed.prevent') || game.feed[0]));
+      if (game.events.some(e => evBefore.indexOf(e.uid) < 0) && !game.paused) game.paused = true;
+      ui.keys.region = null; renderTick(); renderTop(); drainFx();
+    }
+    return;
+  }
+  if (d.research && !el.disabled) {
+    const evBefore = game.events.map(e => e.uid);
+    if (researchInvest(game, d.research)) {
+      toast(feedText(game.feed.find(x => x.key === 'feed.research') || game.feed[0]));
+      if (game.events.some(e => evBefore.indexOf(e.uid) < 0) && !game.paused) game.paused = true;
+      renderTick(); renderTop(); drainFx();
+    }
+    return;
+  }
+  if (d.insure !== undefined && !el.disabled) {
+    if (insureDeposit(game)) { toast(feedText(game.feed[0])); renderTick(); renderTop(); }
     return;
   }
   if (d.serve !== undefined && ui.card && !el.disabled) {

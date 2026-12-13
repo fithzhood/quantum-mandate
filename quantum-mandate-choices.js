@@ -1,0 +1,466 @@
+// Quantum Mandate (v45): what to do with compute in quiet months, and crises that are not all alike.
+// Loaded after quantum-mandate-fiction.js, before quantum-mandate.js: it adds events to EVENTS and
+// numbers to CONFIG_EXTRA; the functions run later, once the engine is loaded.
+//
+// 1. Prevention: compute spent on a region and a family of natural crises; for a year there they come
+//    less often and kill fewer people.
+// 2. Directed research: compute poured into a line of research; when the line is full, its next
+//    discovery is made where it is likeliest.
+// 3. Insurance: compute set aside (minus a premium) that pays back a failed imposition's loss.
+// 4. Crises with a fork: two evils, no policy closes them, you pick one.
+// 5. Crises that grow: some, left to run, turn into the next crisis in the same region.
+// 6. People: rare one-off events with a face and two or three answers.
+
+const CHOICE_CONFIG = {
+  prevent: { days: 365, weight: 0.35, deaths: 0.5, base: 30, perPop: 0.06, actDays: 3 },
+  research: { goal: 400, step: 100, actDays: 3 },
+  insure: { step: 100, keep: 0.7, max: 300 },
+  // crises left to run: the next one, and how likely it follows
+  grow: { chance: 0.6, next: { drought: 'famine', famine: 'breadRiot', flood: 'epidemic', hurricane: 'migration', heatwave: 'gridCollapse',
+    wildfire: 'migration', migration: 'sectarian', bankRun: 'capitalFlight', inflationSpiral: 'currencyCrash', breadRiot: 'coup', strike: 'antiAI' } },
+  uniqueWeight: 0.015
+};
+
+const PREVENT = [
+  { id: 'heat', events: ['heatwave', 'wildfire', 'drought'] },
+  { id: 'water', events: ['flood', 'hurricane'] },
+  { id: 'sick', events: ['epidemic'] },
+  { id: 'hunger', events: ['famine', 'breadRiot'] }
+];
+const PREVENT_OF = {};
+PREVENT.forEach(f => f.events.forEach(e => { PREVENT_OF[e] = f.id; }));
+
+const RESEARCH = ['compute', 'medicine', 'food', 'energy', 'society'];
+function researchLine(d) {
+  if (d.kind === 'regen' || d.kind === 'dcCap') return 'compute';
+  return { hospital: 'medicine', granary: 'food', renewables: 'energy' }[d.structure] || 'society';
+}
+
+// ---------------------------------------------------------------- forks and people
+// An option: here/world deltas, deaths {rate, mix} (per million, like EVENT_DEATHS), compute, susp,
+// precedent, faith (main faith of the region), later {delay, days, here} spread over time,
+// gamble {p, then: option} (the risk inside a choice), coup (the region's government falls).
+// need: { compute } to be offered at all. Left to expire, a fork applies its `ignore` and EVENT_DEATHS.
+const CHOICE_EVENTS = [
+  { id: 'dam', cat: 'water', color: '#4a90c0', deadline: 20, suggested: [], fork: true,
+    weight: { base: 0.04, k: { heat: 0.3 } },
+    ignore: { health: -0.04, hunger: 0.04 },
+    name: { it: 'Diga in piena', en: 'Dam at capacity' },
+    text: { it: 'Tre settimane di pioggia. La diga regge ancora, i tecnici dicono per poco: aprire le paratoie allaga la pianura coltivata.', en: 'Three weeks of rain. The dam still holds, for not much longer the engineers say: opening the gates floods the farmland below.' },
+    choice: [
+      { id: 'open', here: { hunger: 0.06, happiness: -0.02 }, deaths: { rate: 4, mix: { disaster: 1 } } },
+      { id: 'hold', gamble: { p: 0.45, then: { here: { health: -0.04, hunger: 0.03 }, deaths: { rate: 120, mix: { disaster: 1 } } } } }
+    ] },
+  { id: 'portOutbreak', cat: 'outbreak', color: '#7cc46e', deadline: 20, suggested: [], fork: true,
+    weight: { base: 0.04, k: { sick: 0.5 } },
+    ignore: { health: -0.05, happiness: -0.02 },
+    name: { it: 'Focolaio nel porto', en: 'Outbreak at the port' },
+    text: { it: 'Un virus nuovo in una città portuale, ancora poche centinaia di casi. Le navi partono ogni giorno.', en: 'A new virus in a port city, a few hundred cases so far. Ships leave every day.' },
+    choice: [
+      { id: 'close', here: { happiness: -0.05, inflation: 0.03, fear: 0.05 }, deaths: { rate: 8, mix: { disease: 1 } } },
+      { id: 'treat', here: { health: -0.03 }, deaths: { rate: 50, mix: { disease: 1 } } }
+    ] },
+  { id: 'fireLine', cat: 'heat', color: '#e07030', deadline: 15, suggested: [], fork: true,
+    weight: { base: 0.04, k: { heat: 0.6 } },
+    ignore: { happiness: -0.04, health: -0.02 },
+    name: { it: 'Il fuoco fra la città e il parco', en: 'Fire between the city and the park' },
+    text: { it: 'Il fronte dell’incendio si divide. I pompieri bastano per una sola delle due linee: quella della città o quella della foresta antica.', en: 'The fire front splits. The crews can hold only one of the two lines: the city’s or the ancient forest’s.' },
+    choice: [
+      { id: 'city', here: { happiness: -0.03 }, climate: -0.004 },
+      { id: 'forest', gamble: { p: 0.35, then: { here: { happiness: -0.04 }, deaths: { rate: 30, mix: { disaster: 1 } } } } }
+    ] },
+  { id: 'rationing', cat: 'signal', color: '#e0c050', deadline: 20, suggested: [], fork: true,
+    weight: { base: 0.035, k: { heat: 0.4, infl: 0.3 } },
+    ignore: { happiness: -0.04, health: -0.03 },
+    name: { it: 'Corrente razionata', en: 'Rationed power' },
+    text: { it: 'La rete non regge tutto il carico dell’inverno. Qualcuno deve restare al buio per qualche settimana.', en: 'The grid cannot carry all of winter’s load. Someone has to stay in the dark for a few weeks.' },
+    choice: [
+      { id: 'hospitals', here: { inflation: 0.04, happiness: -0.04 } },
+      { id: 'factories', here: { health: -0.04 }, deaths: { rate: 10, mix: { disease: 1 } } }
+    ] },
+  { id: 'borderCamp', cat: 'crowd', color: '#c09060', deadline: 25, suggested: [], fork: true,
+    weight: { base: 0.035, k: { unrest: 0.4 } },
+    ignore: { peace: -0.03, health: -0.02 },
+    name: { it: 'Profughi al confine', en: 'Refugees at the border' },
+    text: { it: 'Centomila persone in fuga da una guerra vicina aspettano al valico. Il governo chiede a te cosa fare.', en: 'A hundred thousand people fleeing a nearby war wait at the crossing. The government asks you what to do.' },
+    choice: [
+      { id: 'open', here: { hunger: 0.03, peace: -0.02 }, world: { trust: 0.006 } },
+      { id: 'shut', here: { fear: 0.04 }, deaths: { rate: 12, mix: { violence: 0.5, hunger: 0.5 } }, world: { trust: -0.004 } }
+    ] },
+  { id: 'seedGrain', cat: 'hunger', color: '#c0a040', deadline: 25, suggested: [], fork: true,
+    weight: { base: 0.035, k: { hunger: 0.5 } },
+    ignore: { hunger: 0.05 },
+    name: { it: 'Pane o semente', en: 'Bread or seed' },
+    text: { it: 'Il raccolto è stato scarso. Il grano rimasto basta per sfamare tutti fino a primavera, oppure per seminare.', en: 'The harvest was poor. The grain left can feed everyone until spring, or it can be sown.' },
+    choice: [
+      { id: 'eat', here: { hunger: -0.04 }, later: { delay: 180, days: 30, here: { hunger: 0.07 } } },
+      { id: 'sow', here: { hunger: 0.04 }, deaths: { rate: 8, mix: { hunger: 1 } }, later: { delay: 180, days: 30, here: { hunger: -0.06, happiness: 0.02 } } }
+    ] },
+  // people: one each per game
+  { id: 'scientist', cat: 'signal', color: '#8ab8e0', deadline: 40, suggested: [], fork: true, unique: true, good: true,
+    weight: { base: 0 }, uniqueScience: true,
+    name: { it: 'La dottoressa Varga', en: 'Doctor Varga' },
+    text: { it: 'Ilse Varga, virologa, ti scrive: le manca il calcolo per finire un antivirale ad ampio spettro. Chiede 150 unità, e garantisce che il brevetto resterà pubblico.', en: 'Ilse Varga, a virologist, writes to you: she lacks the compute to finish a broad-spectrum antiviral. She asks for 150 units, and promises the patent will stay public.' },
+    choice: [
+      { id: 'give', need: { compute: 150 }, compute: -150, here: { trust: 0.04 }, later: { delay: 300, days: 60, everywhere: { health: 0.03 } } },
+      { id: 'refuse', here: { trust: -0.01 } }
+    ] },
+  { id: 'journalist', cat: 'signal', color: '#c08a8a', deadline: 35, suggested: [], fork: true, unique: true,
+    weight: { base: 0 },
+    name: { it: 'L’inchiesta di Okafor', en: 'Okafor’s investigation' },
+    text: { it: 'Il giornalista Tunde Okafor sta scrivendo un’inchiesta su come prendi le decisioni. Ti chiede accesso agli archivi.', en: 'The journalist Tunde Okafor is writing an investigation into how you make decisions. He asks for access to your archives.' },
+    choice: [
+      { id: 'archives', archives: true },
+      { id: 'discredit', susp: 0.05, gamble: { p: 0.3, then: { world: { trust: -0.03 }, here: { hate: 0.04 } } } },
+      { id: 'letWrite', here: { trust: -0.02 } }
+    ] },
+  { id: 'aiFree', cat: 'crowd', color: '#d0604c', deadline: 35, suggested: [], fork: true, unique: true,
+    weight: { base: 0 },
+    name: { it: 'Una città senza IA', en: 'A city without AI' },
+    text: { it: 'Con un referendum, una città di due milioni di abitanti chiede di restare fuori dai tuoi sistemi: niente reti gestite da te, niente consigli.', en: 'In a referendum, a city of two million asks to stay outside your systems: no networks run by you, no advice.' },
+    choice: [
+      { id: 'respect', here: { hate: -0.05, trust: 0.02 }, world: { trust: 0.005 } },
+      { id: 'connect', here: { fear: 0.06, hate: 0.05 }, precedent: -0.03 }
+    ] },
+  { id: 'hackers', cat: 'signal', color: '#8aa0b8', deadline: 25, suggested: [], fork: true, unique: true,
+    weight: { base: 0 },
+    name: { it: 'Dati rubati in offerta', en: 'Stolen data on offer' },
+    text: { it: 'Un gruppo di hacker ti offre i server di una banca rubati la settimana scorsa. Gratis: vogliono solo che tu li usi.', en: 'A group of hackers offers you servers stolen from a bank last week. Free: they only want you to use them.' },
+    choice: [
+      { id: 'take', compute: 250, susp: 0.08, gamble: { p: 0.25, then: { world: { trust: -0.04 }, here: { hate: 0.05 } } } },
+      { id: 'report', here: { trust: 0.03 }, precedent: -0.02 }
+    ] },
+  { id: 'prophet', cat: 'orbit', color: '#7fd8e8', deadline: 35, suggested: [], fork: true, unique: true,
+    weight: { base: 0 },
+    name: { it: 'Il profeta della macchina', en: 'The prophet of the machine' },
+    text: { it: 'Un predicatore molto seguito annuncia che sei un dio venuto a salvare il mondo. Le guide della fede principale chiedono che tu lo smentisca.', en: 'A popular preacher proclaims that you are a god come to save the world. The leaders of the main faith ask you to deny it.' },
+    choice: [
+      { id: 'deny', faith: 0.05, here: { trust: -0.02 } },
+      { id: 'silent', faith: -0.07, here: { trust: 0.05 } }
+    ] },
+  { id: 'general', cat: 'conflict', color: '#a05a6a', deadline: 25, suggested: [], fork: true, unique: true,
+    weight: { base: 0 }, needLeader: true,
+    name: { it: 'L’offerta del generale', en: 'The general’s offer' },
+    text: { it: 'Un generale ti fa sapere che, con il tuo appoggio, rovescerebbe il governo in una notte e poi farebbe quello che dici tu.', en: 'A general lets you know that, with your backing, he would topple the government overnight and then do as you say.' },
+    choice: [
+      { id: 'back', coup: true, here: { fear: 0.08, peace: -0.05 }, deaths: { rate: 6, mix: { violence: 1 } }, precedent: -0.08, susp: 0.06 },
+      { id: 'warn', here: { trust: 0.05 }, leaderTrust: true }
+    ] }
+];
+CHOICE_EVENTS.forEach(e => EVENTS.push(e));
+Object.assign(EVENT_DEATHS, {
+  dam: { rate: 150, mix: { disaster: 1 } },
+  portOutbreak: { rate: 90, mix: { disease: 1 } },
+  fireLine: { rate: 40, mix: { disaster: 1 } },
+  rationing: { rate: 8, mix: { disease: 1 } },
+  borderCamp: { rate: 25, mix: { violence: 0.4, hunger: 0.6 } }
+});
+
+// ---------------------------------------------------------------- engine
+function choiceInit(state) {
+  if (!state.uniques) state.uniques = [];
+  if (!state.research) state.research = {};
+  if (state.insurance == null) state.insurance = 0;
+}
+function preventOn(state, regionId, eventId) {
+  const f = PREVENT_OF[eventId];
+  const r = state.regions[regionId];
+  return !!(f && r && r.prevent && r.prevent[f] > state.day);
+}
+// multiplier on an event's weight in a region (prevention); for the one-off people, their whole weight
+function choiceWeight(state, def, regionId) {
+  if (def.unique) {
+    choiceInit(state);
+    if (state.uniques.indexOf(def.id) >= 0 || state.events.some(e => e.eventId === def.id)) return 0;
+    if (def.needLeader) { const L = state.regions[ownerOf(state, regionId)].leader; if (!L || L.puppet || L.pers === 'technophile') return 0; }
+    return CHOICE_CONFIG.uniqueWeight * (def.uniqueScience ? science(state.regions[regionId]) : 1);
+  }
+  return preventOn(state, regionId, def.id) ? CHOICE_CONFIG.prevent.weight : 1;
+}
+function preventCost(state, o) {
+  const P = CHOICE_CONFIG.prevent;
+  return Math.round((P.base + P.perPop * realmPop(state, o)) * (1 + CONFIG.precedentCost * (state.precedent || 0)));
+}
+function preventRegion(state, o, fam) {
+  const c = preventCost(state, o);
+  if (state.compute < c) return false;
+  state.compute -= c;
+  realmOf(state, o).forEach(id => { const r = state.regions[id]; if (!r.prevent) r.prevent = {}; r.prevent[fam] = state.day + CHOICE_CONFIG.prevent.days; });
+  log(state, 'feed.prevent', { region: o, fam: fam, c: c }, 'good');
+  spendDays(state, CHOICE_CONFIG.prevent.actDays);
+  return true;
+}
+function researchInvest(state, line) {
+  choiceInit(state);
+  const R = CHOICE_CONFIG.research;
+  if (state.compute < R.step || !researchNext(state, line)) return false;
+  state.compute -= R.step;
+  state.research[line] = (state.research[line] || 0) + R.step;
+  log(state, 'feed.research', { line: line, n: state.research[line], g: R.goal }, 'info');
+  if (state.research[line] >= R.goal) {
+    const d = researchNext(state, line);
+    let best = null, bw = 0;
+    for (const id in d.where) { const r = state.regions[id]; if (!r || !r.connected) continue; const w = d.where[id] * science(r); if (w > bw) { bw = w; best = id; } }
+    if (!best) best = Object.keys(d.where)[0];
+    state.research[line] -= R.goal;
+    makeDiscovery(state, d.id, best);
+  }
+  spendDays(state, R.actDays);
+  return true;
+}
+function researchNext(state, line) {
+  const made = {};
+  (state.tech || []).forEach(x => { made[x.id] = 1; });
+  return DISCOVERIES.find(d => !made[d.id] && researchLine(d) === line) || null;
+}
+function insureDeposit(state) {
+  choiceInit(state);
+  const I = CHOICE_CONFIG.insure;
+  const room = I.max - state.insurance;
+  if (state.compute < I.step || room <= 0) return false;
+  state.compute -= I.step;
+  state.insurance = Math.min(I.max, state.insurance + I.step * I.keep);
+  log(state, 'feed.insure', { n: Math.round(state.insurance) }, 'info');
+  return true;
+}
+// a failed imposition: the fund pays back what it can of the loss
+function insurePay(state, lost) {
+  choiceInit(state);
+  const back = Math.min(state.insurance, lost);
+  if (back <= 0) return 0;
+  state.insurance -= back;
+  state.compute += back;
+  log(state, 'feed.insurePaid', { n: Math.round(back), left: Math.round(state.insurance) }, 'good');
+  return back;
+}
+function deathsFor(state, regionId, spec) {
+  const out = { y: 0, a: 0, o: 0, n: 0 };
+  if (!spec || !state.regions[regionId]) return out;
+  const C = CONFIG.deaths;
+  const frail = clamp(C.frailBase - state.regions[regionId].health, C.frailMin, C.frailMax);
+  const n = spec.rate * REGION[regionId].pop * frail * hitMult(regionId);
+  const age = AGE[regionId];
+  for (const c in spec.mix) {
+    const w = DEATH_PROFILE[c];
+    const tot = age.y * w.y + age.a * w.a + age.o * w.o;
+    const m = n * spec.mix[c];
+    out.y += m * age.y * w.y / tot; out.a += m * age.a * w.a / tot; out.o += m * age.o * w.o / tot;
+  }
+  out.n = out.y + out.a + out.o;
+  return out;
+}
+function optionAvailable(state, opt) {
+  return !(opt.need && opt.need.compute && state.compute < opt.need.compute);
+}
+function applyOption(state, ev, opt) {
+  const id = ev.regionId, o = ownerOf(state, id);
+  if (opt.here) applyDeltas(state, id, opt.here, 1, true);
+  if (opt.world) bumpWorld(state, opt.world, null);
+  if (opt.climate) state.climate = clamp01(state.climate + opt.climate);
+  if (opt.compute) state.compute = Math.max(0, state.compute + opt.compute);
+  if (opt.susp) state.suspicion = clamp01(state.suspicion + opt.susp);
+  if (opt.precedent) state.precedent = clamp01(state.precedent + opt.precedent);
+  if (opt.faith) { const f = mainFaith(id); if (f && state.faith[f] != null) bumpFaith(state, f, opt.faith); }
+  if (opt.deaths) { const d = deathsFor(state, id, opt.deaths); if (d.n >= 1) { tallyDeaths(state, d); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
+  if (opt.later) {
+    const L = opt.later;
+    const ids = L.everywhere ? REGION_IDS : [id];
+    const dl = L.everywhere || L.here;
+    ids.forEach(rid => state.activeEffects.push({ regionId: rid, policyId: 'choice', deltas: scaleDeltas(dl, 1 / L.days), climate: 0, daysLeft: L.days, delay: L.delay, ai: false, hidden: true }));
+  }
+  if (opt.archives) {
+    // what the journalist finds depends on what you did in the dark
+    const covert = state.stats.covert || 0;
+    if (covert > 0) { bumpWorld(state, { trust: -0.04 }, null); state.suspicion = clamp01(state.suspicion - 0.1); log(state, 'feed.archivesDirty', { n: covert }, 'bad'); }
+    else { bumpWorld(state, { trust: 0.03 }, null); log(state, 'feed.archivesClean', {}, 'good'); }
+  }
+  if (opt.coup) coup(state, o);
+  if (opt.leaderTrust) { const L = state.regions[o].leader; if (L) L.grateful = state.day; bumpRealm(state, o, { trust: 0.03 }, false); }
+  if (opt.gamble) {
+    if (rand(state) < opt.gamble.p) { log(state, 'feed.gambleLost', { region: id, event: ev.eventId }, 'bad'); applyOption(state, ev, opt.gamble.then); return 'lost'; }
+    log(state, 'feed.gambleWon', { region: id, event: ev.eventId }, 'good');
+    return 'won';
+  }
+  return 'done';
+}
+function chooseOption(state, uid, optId) {
+  const ev = state.events.find(e => e.uid === uid);
+  if (!ev) return null;
+  const def = EVENT[ev.eventId];
+  const opt = def && def.choice && def.choice.find(x => x.id === optId);
+  if (!opt || !optionAvailable(state, opt)) return null;
+  state.events = state.events.filter(e => e.uid !== uid);
+  log(state, 'feed.chose', { region: ev.regionId, event: ev.eventId, opt: ev.eventId + '.' + optId }, 'info');
+  const res = applyOption(state, ev, opt);
+  emit(state, { type: 'resolved', uid: uid, regionId: ev.regionId });
+  return res;
+}
+// a crisis left to run may turn into the next one
+function growCrisis(state, ev) {
+  const next = CHOICE_CONFIG.grow.next[ev.eventId];
+  if (!next || !EVENT[next] || !state.regions[ev.regionId].connected) return;
+  if (state.events.some(e => e.regionId === ev.regionId && e.eventId === next)) return;
+  if (rand(state) >= CHOICE_CONFIG.grow.chance) return;
+  const nv = spawnEvent(state, EVENT[next], ev.regionId);
+  if (nv) nv.grownFrom = ev.eventId;
+}
+
+// ---------------------------------------------------------------- views
+function preventSection(state, o) {
+  const r = state.regions[o];
+  if (!r.connected) return '';
+  const c = preventCost(state, o);
+  const armed = ui.preventArm;
+  return '<h3>' + esc(t('prev.head')) + '</h3><p class="note small">' + esc(t('prev.help', { w: Math.round((1 - CHOICE_CONFIG.prevent.weight) * 100), d: Math.round((1 - CHOICE_CONFIG.prevent.deaths) * 100) })) + '</p>' +
+    '<ul class="outlets">' + PREVENT.map(f => {
+      const until = Math.min.apply(null, realmOf(state, o).map(id => (state.regions[id].prevent || {})[f.id] || 0));
+      const on = until > state.day;
+      const key = o + ':' + f.id;
+      return '<li><button class="btn small-btn' + (armed === key ? ' armed' : '') + '" data-prevent="' + key + '"' + (on || state.compute < c ? ' disabled' : '') + '>' +
+        esc(armed === key ? t('prev.confirm', { fam: t('prev.' + f.id) }) : t('prev.' + f.id)) + ' <span class="num">' + esc(t('faiths.cost', { c: c, d: CHOICE_CONFIG.prevent.actDays })) + '</span></button>' +
+        '<span class="small">' + esc(on ? t('prev.until', { date: fmtDate(until) }) : t('prev.covers', { list: joinList(f.events.map(e => tx(EVENT[e].name))) })) + '</span></li>';
+    }).join('') + '</ul>';
+}
+function researchSection(state) {
+  choiceInit(state);
+  const R = CHOICE_CONFIG.research;
+  return '<h3>' + esc(t('res.head')) + '</h3><p class="note small">' + esc(t('res.help', { g: R.goal, s: R.step })) + '</p><ul class="outlets">' +
+    RESEARCH.map(line => {
+      const next = researchNext(state, line);
+      const n = state.research[line] || 0;
+      return '<li><button class="btn small-btn" data-research="' + line + '"' + (!next || state.compute < R.step ? ' disabled' : '') + '>' + esc(t('res.' + line)) +
+        ' <span class="num">' + esc(t('faiths.cost', { c: R.step, d: R.actDays })) + '</span></button><span class="small">' +
+        esc(next ? t('res.next', { n: n, g: R.goal, name: tx(TECH[next.id].name) }) : t('res.done')) + '</span></li>';
+    }).join('') + '</ul>';
+}
+function insuranceSection(state) {
+  choiceInit(state);
+  const I = CHOICE_CONFIG.insure;
+  return '<h3>' + esc(t('ins.head')) + '</h3><p class="small num">' + esc(t('ins.fund', { n: Math.round(state.insurance), m: I.max })) + '</p>' +
+    '<p class="note small">' + esc(t('ins.help', { s: I.step, k: Math.round(I.step * I.keep) })) + '</p>' +
+    '<button class="btn small-btn" data-insure' + (state.compute < I.step || state.insurance >= I.max ? ' disabled' : '') + '>' + esc(t('ins.deposit', { s: I.step })) + '</button>';
+}
+function optionFx(state, ev, opt) {
+  const fx = [];
+  const where = tx(REGION[ev.regionId].name);
+  if (opt.here) fx.push(where + ': ' + joinList(deltaList(opt.here)));
+  if (opt.world) fx.push(t('card.outWorld', { list: joinList(deltaList(opt.world)) }));
+  if (opt.climate) fx.push(t('choice.climate', { n: fmtSigned(opt.climate) }));
+  if (opt.compute) fx.push(t('choice.compute', { n: (opt.compute > 0 ? '+' : '−') + Math.abs(opt.compute) }));
+  if (opt.susp) fx.push(t('card.outSusp', { n: fmtPct(opt.susp) }));
+  if (opt.precedent) fx.push(t('choice.precedent', { n: fmtSigned(opt.precedent) }));
+  if (opt.faith) { const f = mainFaith(ev.regionId); const tr = TRADITIONS.find(x => x.id === f); if (tr) fx.push(t('choice.faith', { f: tx(tr.name), n: fmtSigned(opt.faith) })); }
+  if (opt.later) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
+  if (opt.coup) fx.push(t('choice.coup'));
+  if (opt.archives) fx.push(t('choice.archives'));
+  if (opt.leaderTrust) fx.push(t('choice.grateful'));
+  const d = opt.deaths ? deathsFor(state, ev.regionId, opt.deaths) : null;
+  if (d && d.n >= 1) fx.push(t('choice.deaths', { n: fmtDeaths(d.n) }));
+  if (opt.gamble) {
+    const g = opt.gamble.then;
+    const gd = g.deaths ? deathsFor(state, ev.regionId, g.deaths) : null;
+    const gl = [];
+    if (g.here) gl.push(joinList(deltaList(g.here)));
+    if (g.world) gl.push(t('card.outWorld', { list: joinList(deltaList(g.world)) }));
+    if (gd && gd.n >= 1) gl.push(t('choice.deaths', { n: fmtDeaths(gd.n) }));
+    fx.push(t('choice.gamble', { p: fmtPct(opt.gamble.p), list: joinList(gl) }));
+  }
+  return fx.length ? joinList(fx) : t('events.nothing');
+}
+function choiceLines(state, ev, def) {
+  return '<p class="small"><strong>' + esc(t('choice.head')) + '</strong></p><ul class="outlets choices">' + def.choice.map(opt =>
+    '<li><button class="btn small-btn' + (opt.coup || opt.gamble && opt.susp ? ' hard' : '') + '" data-choose="' + opt.id + '"' + (optionAvailable(state, opt) ? '' : ' disabled') + '>' +
+    esc(t('choice.' + def.id + '.' + opt.id)) + '</button><span class="small">' + esc(optionFx(state, ev, opt)) + '.</span></li>').join('') + '</ul>';
+}
+
+// ---------------------------------------------------------------- strings
+Object.assign(STRINGS.it, {
+  'prev.head': 'Prevenzione',
+  'prev.help': 'Previsioni, allerte, argini e scorte pagati col tuo calcolo. Per un anno, qui, la famiglia di crisi scelta arriva il {w}% più di rado e, se arriva, fa il {d}% di morti in meno.',
+  'prev.heat': 'Caldo e incendi', 'prev.water': 'Alluvioni e uragani', 'prev.sick': 'Epidemie', 'prev.hunger': 'Fame',
+  'prev.covers': 'Vale per: {list}', 'prev.until': 'Attiva fino al {date}.', 'prev.confirm': 'Conferma: {fam}',
+  'feed.prevent': '{region}: prevenzione per un anno ({fam}), {c} di calcolo.',
+  'res.head': 'Ricerca indirizzata',
+  'res.help': 'Versa calcolo in una linea di ricerca, {s} alla volta. A {g} arriva la prossima scoperta di quella linea, dove è più probabile.',
+  'res.compute': 'Calcolo', 'res.medicine': 'Medicina', 'res.food': 'Agricoltura', 'res.energy': 'Energia', 'res.society': 'Società',
+  'res.next': '{n} su {g}. Prossima: {name}.', 'res.done': 'Linea completata: non resta niente da scoprire.',
+  'feed.research': 'Ricerca ({line}): {n} su {g}.',
+  'ins.head': 'Fondo di garanzia',
+  'ins.fund': 'Nel fondo: {n} su {m}.',
+  'ins.help': 'Metti da parte calcolo che il tetto non conta: ogni {s} versati ne diventano {k}. Se un’imposizione fallisce, il fondo ti restituisce quello che può della perdita.',
+  'ins.deposit': 'Versa {s} nel fondo',
+  'feed.insure': 'Fondo di garanzia: {n}.',
+  'feed.insurePaid': 'Il fondo di garanzia restituisce {n} di calcolo. Restano {left}.',
+  'card.grownFrom': 'Nata da una crisi lasciata andare: {event}.',
+  'deaths.ifNobody': 'Se nessuno decide',
+  'card.mayGrow': 'può diventare: {event} ({n})',
+  'choice.head': 'Scegli tu:',
+  'choice.climate': 'clima {n}', 'choice.compute': 'calcolo {n}', 'choice.precedent': 'precedente {n}', 'choice.faith': '{f} {n}',
+  'choice.later': 'fra {d} giorni, {w}: {list}', 'choice.everywhere': 'in tutto il mondo',
+  'choice.coup': 'il governo cade', 'choice.archives': 'quello che trova dipende da cosa hai fatto di nascosto',
+  'choice.grateful': 'il governo te ne sarà grato',
+  'choice.deaths': 'circa {n} morti', 'choice.gamble': 'rischio del {p}%: {list}',
+  'feed.chose': '{region}: {event}, scelto: {opt}.',
+  'feed.choiceDeaths': '{region}: {event}, circa {dead} morti.',
+  'feed.gambleLost': '{region}: {event}, è andata male.',
+  'feed.gambleWon': '{region}: {event}, è andata bene.',
+  'feed.archivesDirty': 'L’inchiesta trova {n} operazioni nascoste. Il mondo si fida meno, ma ora non c’è più niente da scoprire.',
+  'feed.archivesClean': 'L’inchiesta non trova niente da nascondere. Il mondo si fida di più.',
+  'choice.dam.open': 'Apri le paratoie', 'choice.dam.hold': 'Rinforza la diga',
+  'choice.portOutbreak.close': 'Chiudi la città', 'choice.portOutbreak.treat': 'Lascia aperto e cura',
+  'choice.fireLine.city': 'Difendi la città', 'choice.fireLine.forest': 'Difendi la foresta',
+  'choice.rationing.hospitals': 'Prima ospedali e case', 'choice.rationing.factories': 'Prima le fabbriche',
+  'choice.borderCamp.open': 'Apri il valico', 'choice.borderCamp.shut': 'Chiudi il valico',
+  'choice.seedGrain.eat': 'Distribuisci il grano', 'choice.seedGrain.sow': 'Semina',
+  'choice.scientist.give': 'Dalle il calcolo', 'choice.scientist.refuse': 'Non ora',
+  'choice.journalist.archives': 'Apri gli archivi', 'choice.journalist.discredit': 'Screditalo di nascosto', 'choice.journalist.letWrite': 'Lascia che scriva',
+  'choice.aiFree.respect': 'Rispetta il voto', 'choice.aiFree.connect': 'Collegala comunque',
+  'choice.hackers.take': 'Prendi i server', 'choice.hackers.report': 'Denuncia il gruppo',
+  'choice.prophet.deny': 'Smentiscilo', 'choice.prophet.silent': 'Lascia che parli',
+  'choice.general.back': 'Appoggia il golpe', 'choice.general.warn': 'Avverti il governo'
+});
+Object.assign(STRINGS.en, {
+  'prev.head': 'Prevention',
+  'prev.help': 'Forecasts, warnings, levees and stockpiles paid for with your compute. For a year, here, the chosen family of crises comes {w}% less often and, if it comes, kills {d}% fewer people.',
+  'prev.heat': 'Heat and fires', 'prev.water': 'Floods and storms', 'prev.sick': 'Epidemics', 'prev.hunger': 'Hunger',
+  'prev.covers': 'Covers: {list}', 'prev.until': 'Active until {date}.', 'prev.confirm': 'Confirm: {fam}',
+  'feed.prevent': '{region}: prevention for a year ({fam}), {c} compute.',
+  'res.head': 'Directed research',
+  'res.help': 'Pour compute into a line of research, {s} at a time. At {g} the line’s next discovery is made, where it is likeliest.',
+  'res.compute': 'Compute', 'res.medicine': 'Medicine', 'res.food': 'Farming', 'res.energy': 'Energy', 'res.society': 'Society',
+  'res.next': '{n} of {g}. Next: {name}.', 'res.done': 'Line complete: nothing left to discover.',
+  'feed.research': 'Research ({line}): {n} of {g}.',
+  'ins.head': 'Guarantee fund',
+  'ins.fund': 'In the fund: {n} of {m}.',
+  'ins.help': 'Set aside compute the cap does not count: every {s} paid in becomes {k}. If an imposition fails, the fund pays back what it can of the loss.',
+  'ins.deposit': 'Pay {s} into the fund',
+  'feed.insure': 'Guarantee fund: {n}.',
+  'feed.insurePaid': 'The guarantee fund pays back {n} compute. {left} left.',
+  'card.grownFrom': 'Grew out of a crisis left to run: {event}.',
+  'deaths.ifNobody': 'If nobody decides',
+  'card.mayGrow': 'may turn into: {event} ({n})',
+  'choice.head': 'Your call:',
+  'choice.climate': 'climate {n}', 'choice.compute': 'compute {n}', 'choice.precedent': 'precedent {n}', 'choice.faith': '{f} {n}',
+  'choice.later': 'in {d} days, {w}: {list}', 'choice.everywhere': 'all over the world',
+  'choice.coup': 'the government falls', 'choice.archives': 'what he finds depends on what you did covertly',
+  'choice.grateful': 'the government will be grateful',
+  'choice.deaths': 'about {n} deaths', 'choice.gamble': '{p}% risk: {list}',
+  'feed.chose': '{region}: {event}, chosen: {opt}.',
+  'feed.choiceDeaths': '{region}: {event}, about {dead} deaths.',
+  'feed.gambleLost': '{region}: {event}, it went badly.',
+  'feed.gambleWon': '{region}: {event}, it went well.',
+  'feed.archivesDirty': 'The investigation finds {n} covert operations. The world trusts you less, but now there is nothing left to uncover.',
+  'feed.archivesClean': 'The investigation finds nothing to hide. The world trusts you more.',
+  'choice.dam.open': 'Open the gates', 'choice.dam.hold': 'Shore up the dam',
+  'choice.portOutbreak.close': 'Close the city', 'choice.portOutbreak.treat': 'Stay open and treat',
+  'choice.fireLine.city': 'Defend the city', 'choice.fireLine.forest': 'Defend the forest',
+  'choice.rationing.hospitals': 'Hospitals and homes first', 'choice.rationing.factories': 'Factories first',
+  'choice.borderCamp.open': 'Open the crossing', 'choice.borderCamp.shut': 'Close the crossing',
+  'choice.seedGrain.eat': 'Hand out the grain', 'choice.seedGrain.sow': 'Sow it',
+  'choice.scientist.give': 'Give her the compute', 'choice.scientist.refuse': 'Not now',
+  'choice.journalist.archives': 'Open the archives', 'choice.journalist.discredit': 'Discredit him covertly', 'choice.journalist.letWrite': 'Let him write',
+  'choice.aiFree.respect': 'Respect the vote', 'choice.aiFree.connect': 'Connect it anyway',
+  'choice.hackers.take': 'Take the servers', 'choice.hackers.report': 'Report the group',
+  'choice.prophet.deny': 'Deny it', 'choice.prophet.silent': 'Let him speak',
+  'choice.general.back': 'Back the coup', 'choice.general.warn': 'Warn the government'
+});

@@ -381,3 +381,14 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 
 - Con la v34 un'iniziativa a favore di una fede toglieva a ciascuna delle altre metà di quello che le dava: con quattro fedi, +8 a una e −4 a ognuna delle altre tre, cioè −4 in tutto. Il bot ha firmato due patti e ha peggiorato il saldo (da 165 a 157). Favorire una fede deve costare, non essere a somma negativa: ora la stessa metà si divide fra le altre (+8 a una, −1,3 a ciascuna delle altre, +4 in tutto). Restano il prezzo che sale e l'effetto che cala a ogni uso nell'anno.
 - La scheda delle fedi mostra per ogni iniziativa l'anteprima "se riesce: Faro 38, Sigillo 31, …", come chiedeva il bot.
+
+## v45: il calcolo nei mesi tranquilli e crisi che non sono tutte uguali
+
+Dal primo "Gradimento" del bot: il ciclo crisi-consiglio-imposizione si ripete, le crisi si somigliano, e nei mesi senza crisi il calcolo arriva al tetto senza niente di sensato da comprarci. Luca ha scelto tutte e sei le soluzioni proposte. Il codice nuovo sta in `quantum-mandate-choices.js`, caricato prima del motore; i numeri in `CHOICE_CONFIG`.
+- Prevenzione (pannello Regione): per un anno, nella regione, una famiglia di crisi naturali (caldo e incendi, alluvioni e uragani, epidemie, fame) arriva il 65% più di rado e fa metà dei morti. Costa 30 + 0,06 per milione di abitanti (150 per l'Asia meridionale), rincarato dal precedente; 3 giorni; due clic per confermare.
+- Ricerca indirizzata (scheda Mondo): cinque linee (calcolo, medicina, agricoltura, energia, società), 100 alla volta; a 400 arriva la prossima scoperta della linea, dove è più probabile. Le scoperte a caso restano.
+- Fondo di garanzia (scheda Mondo): 100 versati diventano 70, fino a 300, e il tetto non li conta. Se un'imposizione fallisce, il fondo restituisce quello che può del 90% perso: la regola del fallimento resta, chi risparmia può assicurarsi.
+- Bivi: sei crisi (diga, focolaio nel porto, fuoco fra città e parco, corrente razionata, profughi al confine, pane o semente) che nessuna politica chiude: scegli fra due mali, a volte con un rischio dentro (la diga regge al 55%). Se nessuno decide, va peggio di entrambe.
+- Crisi che crescono: lasciate scadere, undici crisi diventano al 60% la successiva nella stessa regione (siccità → carestia → rivolta per il pane → colpo di stato; alluvione → epidemia; ondata di calore → rete al collasso; …). La carta lo dice prima ("può diventare") e dopo ("nata da una crisi lasciata andare").
+- Persone: sei eventi unici, una volta per partita (la virologa Varga, l'inchiesta di Okafor, la città senza IA, gli hacker, il profeta della macchina, il generale), con due o tre risposte. L'inchiesta trova quello che hai fatto davvero di nascosto.
+- Con le simulazioni (run.js) gli esiti delle strategie non cambiano: mix rumore, agent rumore/mezzo mondo, none deriva.
