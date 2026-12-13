@@ -300,6 +300,54 @@
     {
       "id": "event-vSuperbug",
       "subject": "A hospital corridor at night with closed isolation doors and amber warning lights, a large magnified view of rod-shaped bacteria glowing faintly in a window-like screen, one faceless nurse silhouette in protective clothing."
+    },
+    {
+      "id": "event-dam",
+      "subject": "A large concrete dam at night in heavy rain, water starting to spill over the crest, a small control hut with one amber window, and below the dam a flat valley of farmland with tiny scattered houses; two small faceless figures stand on the dam walkway."
+    },
+    {
+      "id": "event-portOutbreak",
+      "subject": "A port city at dusk: tall cranes, stacked containers, a large cargo ship at the quay, a barrier across the dock road with a short line of small faceless figures in pale protective suits; a few amber windows, a cyan light on a harbour screen."
+    },
+    {
+      "id": "event-fireLine",
+      "subject": "A wildfire front seen from a hill, splitting in two: one arm of fire heads toward the edge of a small city, the other toward an ancient forest of very tall trees; between them a thin line of tiny firefighter silhouettes and one fire truck, waiting."
+    },
+    {
+      "id": "event-rationing",
+      "subject": "A city at night seen from above where half the blocks are completely dark and half are lit amber: a hospital building with every window lit on one side, dark factories with tall chimneys on the other, power lines running between them."
+    },
+    {
+      "id": "event-borderCamp",
+      "subject": "A mountain border crossing with a closed barrier gate and a small guard booth with an amber light; a long line of small faceless figures carrying bundles and blankets waits on the road, a few tents on the slope, cold morning light."
+    },
+    {
+      "id": "event-seedGrain",
+      "subject": "Inside a simple village granary: sacks of grain stacked high, a wooden scoop on a sack, and through the open door a bare ploughed field under a pale sky; a small faceless figure stands in the doorway between the sacks and the field."
+    },
+    {
+      "id": "event-scientist",
+      "subject": "A small laboratory at night: one faceless woman silhouette in a lab coat seen from behind at a bench with test tubes and a microscope, a laptop screen glowing cyan beside her, sheets of notes pinned on the wall with no readable text."
+    },
+    {
+      "id": "event-journalist",
+      "subject": "A cluttered newsroom desk at night: stacks of papers, a desk lamp, a corkboard with photos connected by threads, a laptop glowing; a faceless man silhouette leans toward the board, thinking."
+    },
+    {
+      "id": "event-aiFree",
+      "subject": "A mid-size city on a river at night where every district has small cyan lights on rooftops and windows, except one old district on the far bank lit only by warm amber lamps; a crowd of small faceless figures gathers on the bridge between them."
+    },
+    {
+      "id": "event-hackers",
+      "subject": "A dim basement room full of mismatched computer towers and tangled cables, server units stacked on the floor, three faceless hooded silhouettes, one holding out a hard drive toward a glowing cyan screen."
+    },
+    {
+      "id": "event-prophet",
+      "subject": "A large open-air gathering at dusk: a crowd of small faceless figures faces a raised platform where one silhouette with raised arms stands before a huge glowing cyan circle, like a halo or an icon."
+    },
+    {
+      "id": "event-general",
+      "subject": "A dark office with a long table and a large paper map spread on it, a faceless silhouette in a military uniform with a peaked cap stands by the window, and outside in the night street the faint shapes of armoured vehicles."
     }
   ]
 }

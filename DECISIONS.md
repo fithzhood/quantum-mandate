@@ -392,3 +392,7 @@ Dal primo "Gradimento" del bot: il ciclo crisi-consiglio-imposizione si ripete, 
 - Crisi che crescono: lasciate scadere, undici crisi diventano al 60% la successiva nella stessa regione (siccità → carestia → rivolta per il pane → colpo di stato; alluvione → epidemia; ondata di calore → rete al collasso; …). La carta lo dice prima ("può diventare") e dopo ("nata da una crisi lasciata andare").
 - Persone: sei eventi unici, una volta per partita (la virologa Varga, l'inchiesta di Okafor, la città senza IA, gli hacker, il profeta della macchina, il generale), con due o tre risposte. L'inchiesta trova quello che hai fatto davvero di nascosto.
 - Con le simulazioni (run.js) gli esiti delle strategie non cambiano: mix rumore, agent rumore/mezzo mondo, none deriva.
+
+## v46: figure dei dodici eventi nuovi
+
+Le sei crisi a bivio e le sei persone della v45 hanno la loro figura, fatta con Gemini con lo stesso prefisso di stile delle altre (`tools/image-prompts.json`). Originali in `tools/art-src`, derivate a 1024 px in `assets/img`.
