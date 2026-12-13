@@ -553,3 +553,6 @@ body[data-tab="world"] .pane-region { display: none; }
 .outlets { list-style: none; margin: 6px 0 8px; padding: 0; display: grid; gap: 8px; }
 .outlets li { display: grid; gap: 3px; }
 .outlets .btn { justify-self: start; }
+.faiths .faith { margin-top: 14px; }
+.faiths .faith h3 { margin: 0 0 4px; }
+.outlets .btn.hard { color: #f2c9c4; }

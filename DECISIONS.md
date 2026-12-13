@@ -287,3 +287,14 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 
 - Tolta la produzione extra dei data center introdotta in v25 (CONFIG.dcRegen 0,35 → 0): un data center alza solo il tetto di 50. Con i 4 iniziali la produzione torna da 5,6 a 4,2 al giorno. Per gestire meglio il calcolo (grandi imprese, soglia del 95%) si costruiscono data center nuovi.
 - Effetto misurato: le strategie dei bot finiscono peggio (mix: 3 rumori su 3, prima 1 rumore e 2 a metà), perché i prezzi della v25 erano stati tarati contando su quella produzione. Da tenere d'occhio nel prossimo bilanciamento.
+
+## v31: scheda delle fedi con iniziative mirate
+
+- Nel pannello Mondo, sotto le barre delle fedi, un pulsante apre la scheda "Fedi" (nuovo file quantum-mandate-faiths.js, dati in FAITH_ACTS). Per ogni fede: come ti vedono le guide (ostili sotto 40, fredde, favorevoli sopra 50), quanti fedeli conta, le regioni dove è forte.
+- Cinque iniziative che valgono per tutte le regioni della fede, in proporzione alla sua quota in ciascuna. Costano calcolo (per il precedente, come ogni azione) e giorni:
+  - Incontra le guide, 40 · 3 g: guide +6, riesce nel 25% + 60% × atteggiamento; se fallisce, −1,5. Una fede ostile spesso non si presenta.
+  - Sostieni le loro opere, 90 · 5 g: guide +3, salute +3, fame −4. Sicuro e caro.
+  - Patto di rispetto, 50 · 3 g: guide +8, ma per un anno le azioni dirette dove quella fede è la prima costano il 40% in più.
+  - Screditare i predicatori ostili, 50 · 2 g, nascosta: guide +5, sospetto +5; nel 20% dei casi si scopre: guide −12, fiducia −5 e odio +3 fra i fedeli, sospetto +10.
+  - Limita il culto, 40 · 2 g, dura: guide −10, pace +4, ma paura +8 e odio +4 fra i fedeli.
+- Il sistema già esistente fa il resto: sotto 40 le guide spingono i fedeli all'odio, sopra 50 alla fiducia, quindi alzare una fede ostile è un investimento che rende nel tempo.

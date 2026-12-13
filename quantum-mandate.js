@@ -1091,6 +1091,43 @@ function bumpFaith(state, t, d) {
   }
 }
 
+// =================================================================== faith initiatives
+function faithActCost(state, a) { return Math.round(a.cost * (1 + CONFIG.precedentCost * (state.precedent || 0))); }
+function faithActChance(state, t, a) { return a.chance ? clamp(a.chance.base + a.chance.byFaith * state.faith[t], 0.05, 0.95) : 1; }
+function faithFollowers(t) { return REGION_IDS.reduce((s, id) => s + (faithOf(id)[t] || 0) * REGION[id].pop, 0); }
+function faithHere(state, t, deltas) {
+  REGION_IDS.forEach(id => {
+    const sh = faithOf(id)[t];
+    if (sh && state.regions[id].connected) applyDeltas(state, id, deltas, sh, true);
+  });
+}
+function faithAct(state, t, id) {
+  const a = FAITH_ACT[id];
+  if (!a || state.faith[t] == null) return null;
+  const cost = faithActCost(state, a);
+  if (state.compute < cost) return null;
+  state.compute -= cost;
+  let key = 'feed.fact.' + id, kind = 'good';
+  if (a.chance && rand(state) >= faithActChance(state, t, a)) {
+    bumpFaith(state, t, a.failFaith || 0);
+    key = 'feed.fact.' + id + 'Fail'; kind = 'warn';
+  } else if (a.covert && rand(state) < a.risk) {
+    bumpFaith(state, t, a.caught.faith);
+    faithHere(state, t, a.caught.here);
+    state.suspicion = clamp01(state.suspicion + (a.susp || 0) * 2);
+    key = 'feed.fact.' + id + 'Caught'; kind = 'bad';
+  } else {
+    bumpFaith(state, t, a.faith);
+    if (a.here) faithHere(state, t, a.here);
+    if (a.susp) state.suspicion = clamp01(state.suspicion + a.susp);
+    if (a.pactDays) { state.faithPact = state.faithPact || {}; state.faithPact[t] = state.day + a.pactDays; }
+    if (a.hard) kind = 'warn';
+  }
+  log(state, key, { faith: t }, kind);
+  for (let i = 0; i < a.days && !state.ended; i++) tickDay(state);
+  return key;
+}
+
 function cultShare(state, id) { return (state.cult && state.cult.share[id]) || 0; }
 function cultRealm(state, o) {
   let s = 0, pop = 0;
@@ -2148,6 +2185,10 @@ function actionCost(state, a) {
   else if (!p.special && state.regions[a.target]) c *= 1 + CONFIG.realmCost * (realmOf(state, a.target).length - 1);
   if (p.id === 'datacenter' && a.target !== 'world' && state.regions[a.target] && canReopen(state, a.target)) c *= CONFIG.dcReopen;
   c *= 1 + CONFIG.precedentCost * (state.precedent || 0);
+  if (a.mode === 'direct' && a.target !== 'world' && state.faithPact && state.regions[a.target]) {
+    const mf = mainFaith(a.target), until = mf && state.faithPact[mf];
+    if (until > state.day) c *= FAITH_ACT.pact.pactCost;
+  }
   return Math.round(c);
 }
 
@@ -3696,6 +3737,7 @@ function renderWorldPane() {
       '<h3>' + esc(t('world.techHead')) + '</h3><div class="techs" data-w="techList"></div>' +
       '<h3>' + esc(t('world.faiths')) + '</h3><div class="bars">' + TRADITIONS.map(x => barRow('f-' + x.id, tx(x.name))).join('') + '</div>' +
       '<p class="note small">' + esc(t('world.faithsHelp')) + '</p>' +
+      '<button class="btn small-btn" data-faiths>' + esc(t('faiths.open')) + '</button>' +
       '<h3>' + esc(t('world.cult')) + '</h3><div data-w="cult"></div>' +
       '<h3>' + esc(t('world.covertHead')) + '</h3><p class="small num" data-w="covert"></p>' +
       '<div class="bars">' + barRow('susp', t('world.suspicion')) + '</div><p class="note small">' + esc(t('world.suspicionHelp')) + '</p><div data-w="cover"></div>' +
@@ -4309,6 +4351,44 @@ function chooseDilemma(choice, all) {
 }
 
 // ------------------------------------------------------------ settings
+function openFaiths() {
+  openModal('faiths');
+  renderFaiths();
+}
+function renderFaiths() {
+  const loc = lang === 'it' ? 'it-IT' : 'en-GB';
+  const C = CONFIG;
+  $('#modal-body').innerHTML =
+    '<div class="settings faiths"><header class="sheet-head"><h2>' + esc(t('faiths.title')) + '</h2>' +
+    '<button class="icon-btn" data-close aria-label="' + esc(t('set.close')) + '">' + ICONS.close + '</button></header>' +
+    '<p class="small">' + esc(t('faiths.lead')) + '</p>' +
+    TRADITIONS.map(tr => {
+      const f = game.faith[tr.id];
+      const mood = f < C.faithHateBelow ? 'hostile' : f > 0.5 ? 'warm' : 'cold';
+      const strong = REGION_IDS.filter(id => (faithOf(id)[tr.id] || 0) >= 0.3).sort((a, b) => (faithOf(b)[tr.id] * REGION[b].pop) - (faithOf(a)[tr.id] * REGION[a].pop));
+      const pact = game.faithPact && game.faithPact[tr.id] > game.day;
+      return '<section class="faith"><h3>' + esc(tx(tr.name)) + '</h3>' +
+        '<div class="bars">' + barRow('fs-' + tr.id, t('faiths.attitude')) + '</div>' +
+        '<p class="small ' + (mood === 'hostile' ? 'warn' : mood === 'warm' ? 'good' : '') + '">' + esc(t('faiths.mood.' + mood)) + '. ' +
+        esc(t('faiths.followers', { n: Math.round(faithFollowers(tr.id)).toLocaleString(loc) })) + '. ' +
+        esc(t('faiths.strong', { list: joinList(strong.slice(0, 5).map(id => tx(REGION[id].name))) + (strong.length > 5 ? ' ' + t('faiths.more', { n: strong.length - 5 }) : '') })) + '.</p>' +
+        (pact ? '<p class="small">' + esc(t('faiths.pact', { d: fmtDate(game.faithPact[tr.id]), n: Math.round((FAITH_ACT.pact.pactCost - 1) * 100) })) + '</p>' : '') +
+        '<ul class="outlets">' + FAITH_ACTS.map(a => {
+          const cost = faithActCost(game, a);
+          const off = game.compute < cost || (a.id === 'pact' && pact);
+          const fx = [t('faiths.fx', { f: fmtSigned(a.faith) })];
+          if (a.here) fx.push(joinList(deltaList(a.here)));
+          if (a.susp) fx.push(t('card.outSusp', { n: fmtPct(a.susp) }));
+          const odds = a.chance ? t('faiths.chance', { n: fmtPct(faithActChance(game, tr.id, a)) }) : a.risk ? t('faiths.risk', { n: fmtPct(a.risk) }) : '';
+          return '<li><button class="btn small-btn' + (a.hard ? ' hard' : '') + '" data-fact="' + tr.id + ':' + a.id + '"' + (off ? ' disabled' : '') + '>' + esc(t('fact.' + a.id)) +
+            ' <span class="num">' + esc(t('faiths.cost', { c: cost, d: a.days })) + '</span></button>' +
+            '<span class="small">' + esc(t('fact.' + a.id + 'Desc')) + ' ' + esc(joinList(fx)) + '.' + (odds ? ' ' + esc(odds) + '.' : '') + '</span></li>';
+        }).join('') + '</ul></section>';
+    }).join('') + '</div>';
+  const bars = collectBars($('#modal-body'));
+  TRADITIONS.forEach(tr => setBar(bars['fs-' + tr.id], 'trust', game.faith[tr.id]));
+}
+
 function openSettings() {
   ui.settings = true;
   openModal('settings');
@@ -4781,6 +4861,13 @@ function onClick(e) {
     return;
   }
   if (d.cult) { if (setCultStance(game, d.cult)) { toast(feedText(game.feed[0])); renderTick(); if (ui.card) renderCard(); } return; }
+  if (d.faiths !== undefined) { openFaiths(); return; }
+  if (d.fact && !el.disabled) {
+    const parts = d.fact.split(':');
+    const k = faithAct(game, parts[0], parts[1]);
+    if (k) { toast(feedText(game.feed.find(x => x.key === k) || game.feed[0]), k.indexOf('Caught') >= 0 ? 'bad' : ''); renderTick(); drainFx(); if (!$('#modal').hidden) renderFaiths(); }
+    return;
+  }
   if (d.cover !== undefined) { if (coverTracks(game)) { toast(feedText(game.feed[0])); renderTick(); if (ui.sheet) renderSheet(); } return; }
   if (d.close !== undefined) { closeModal(); return; }
   if (ui.sheet) {
