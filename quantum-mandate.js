@@ -96,7 +96,7 @@ const CONFIG = {
   directTrustWorld: 0.01,
   // Direct actions are no longer certain: odds start at 100% and every success makes the next one
   // 1 point less likely (governments learn to resist), every failure 1 point more. Settles near 50%.
-  directOddsStart: 1, directOddsStep: 0.01, directOddsMin: 0.05,
+  directOddsStart: 1, directOddsStep: 0.01, directOddsFailStep: 0.04, directOddsMin: 0.05,  // v40: a failure gives back 4 points; settles near 80%
   // a failed direct action: the cost is paid, and then the governments' counter-attack wipes out
   // this share of the compute left (once per action, even on the whole world)
   directFailLoss: 0.9,
@@ -2503,7 +2503,7 @@ function applyAction(state, a) {
       log(state, 'feed.directLoss', { c: Math.round(lost) }, 'bad');
       emit(state, { type: 'directFail' });
     }
-    state.directOdds = clamp(state.directOdds + (okN * 2 > results.length ? -C.directOddsStep : C.directOddsStep), C.directOddsMin, 1);
+    state.directOdds = clamp(state.directOdds + (okN * 2 > results.length ? -C.directOddsStep : C.directOddsFailStep), C.directOddsMin, 1);
   }
   if (world) {
     log(state, 'feed.world', { policy: p.id, mode: a.mode, ok: results.filter(x => x.ok).length, n: results.length }, 'info');
@@ -4313,7 +4313,7 @@ function renderSheet() {
     buildLines(s, p).concat(extraLines(s, p, f)).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
     (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(C.directImmediate) })) + '</p>' : '') +
     (s.mode === 'direct' ? '<p class="small warn">' + esc(t('act.directFail', { n: fmtPct(C.directFailLoss), c: Math.round(Math.max(0, game.compute - f.cost) * C.directFailLoss) })) + '</p>' +
-      '<p class="note small">' + esc(t('act.directOddsNote', { n: fmtPct(C.directOddsStep) })) + '</p>' : '') +
+      '<p class="note small">' + esc(t('act.directOddsNote', { n: fmtPct(C.directOddsStep), m: fmtPct(C.directOddsFailStep) })) + '</p>' : '') +
     (s.mode === 'order' && !p.special ? '<p class="small">' + esc(t('act.orderNow', { n: fmtPct(C.orderImmediate), p: fmtPct(C.orderPrecedent) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
     deathsBlock(f.failDeaths, certainMode(s.mode) && s.mode !== 'direct' ? (f.failWar ? 'deaths.warGoesOn' : 'deaths.ifExpires') : (f.failWar ? 'deaths.ifFailsWar.' : 'deaths.ifFails.') + s.mode) +

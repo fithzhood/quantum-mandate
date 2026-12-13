@@ -350,3 +350,7 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 - Nel foglio d'azione di una regione governata dall'IA l'unica modalità si chiama "Decisione" (non più "Governo fantoccio"), e sparisce il riquadro del rischio di scoperta, che lì non esiste: le decisioni non alzano nemmeno il sospetto.
 - La paura diventa una strada per prendere il potere: le azioni dure alzano la paura, e un cleptocrate o un paranoico cedono presto. Il prezzo resta la regola esistente: se l'odio supera 45 o la felicità scende sotto 40, la regione governata insorge.
 - "Azione diretta" si chiama ora "Imposizione" ("Direct action" → "Imposition"), in tutti i testi: è quello che fa, scavalcare il governo locale. Le chiavi interne restano `direct`.
+
+## v40: un'imposizione fallita rialza la probabilità di 4 punti
+
+- Prima ogni fallimento rialzava la probabilità di 1 punto, come ogni successo la abbassava: la probabilità tendeva al 50%. Ora un fallimento la rialza di 4 (CONFIG.directOddsFailStep), un successo la abbassa ancora di 1: tende all'80%. Resta il prezzo del fallimento, il 90% del calcolo rimasto.
