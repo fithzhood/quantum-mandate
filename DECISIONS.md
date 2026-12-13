@@ -359,3 +359,14 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
 
 - Prima il precedente scendeva da solo dello 0,3% al giorno (circa due terzi in un anno): lasciar correre un rifiuto costava poco, bastava aspettare. Ora non cala più col tempo (CONFIG.precedentDecay 0).
 - Scende ancora quando punisci un rifiuto e quando un ordine viene eseguito (−1,5). In più, due politiche che il bot non usava quasi mai (sanzioni mirate 3 volte, blackout finanziario 2, in nove anni di partita) lo abbassano quando vanno a buon fine alla luce del sole, non di nascosto: sanzioni −4, blackout −8, una volta per azione anche sul mondo intero (CONFIG.precedentCut). Il foglio d'azione lo dice.
+
+## v42: le crisi che ti sfidano, risolte bene, abbassano il precedente
+
+- Sei eventi sono una sfida diretta all'IA. Se li risolvi alla luce del sole (non di nascosto), il mondo vede che sfidarti non paga e il precedente scende parecchio (CONFIG.eventPrecedent): minaccia di disconnessione −15, golpe −12, invasione −12, sabotaggio −8, proteste contro l'IA −8, corruzione −6. La carta dell'evento lo dice prima, il diario lo registra.
+- Risolti di nascosto danno solo quello che davano prima: nessuno ha visto chi li ha risolti.
+- Con il precedente che non cala più da solo (v41), queste crisi diventano occasioni: conviene risolverle, non solo sopportarle.
+- Dalle obiezioni del bot, nella stessa versione:
+  - La scheda Mondo dice da dove viene la fiducia degli ultimi 90 giorni ("Fiducia negli ultimi 90 giorni: −7. Imposizioni −8, paura, odio e oblio +4, inattività −2…"), con le cinque cause più pesanti. Ogni passo del giorno e ogni azione annotano la loro parte in un registro a fasce di 10 giorni (state.trustWhy), la stessa finestra della tendenza in alto; quello che nessun passo rivendica va sotto "altro". La risposta al bot: ogni imposizione toglie un punto di fiducia in tutto il mondo, e ne aveva fatte una trentina.
+  - Se durante i giorni di un'azione nasce un evento, alla fine dell'azione il gioco si mette in pausa: niente più crisi scoperte due settimane dopo.
+  - Le imposizioni non falliscono più del dovuto: su 1.500 tiri con probabilità media dell'81% ne sono fallite il 15,9%. Il 23% del bot (7 su 30) è sfortuna.
+  - Il bersaglio sbagliato con una carta aperta veniva dallo strumento del bot, che quando la carta copriva la regione cliccava a forza e colpiva la carta. Ora lo strumento lo dice e non clicca; e "avanza" si ferma subito, anche quando compare un evento nuovo.

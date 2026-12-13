@@ -114,6 +114,8 @@ const CONFIG = {
   // v41: two little-used policies show the world that saying no to you has a price: when they go through
   // in the open (not covert), the precedent falls by this much, once per action
   precedentCut: { sanctions: 0.04, blackout: 0.08 },
+  // v42: crises that defy you; solving them in the open (not covert) shows the world that defiance fails
+  eventPrecedent: { disconnectThreat: 0.15, coup: 0.12, invasion: 0.12, sabotage: 0.08, antiAI: 0.08, corruption: 0.06 },
   // a high precedent also makes advice less heeded and every action dearer
   precedentAdvice: 0.6,         // advice chance lost per point of precedent
   precedentCost: 2,             // price ×(1 + this × precedent)
@@ -642,29 +644,50 @@ function makeDiscovery(state, techId, regionId) {
 }
 
 // =================================================================== simulation
+// Where world trust went: each step of the day, and each action, adds its change to a ledger in
+// 10-day slots (the last 9 = the 90 days of the trend in the top bar). The world pane reads it.
+function worldTrust(state) {
+  let s = 0, w = 0;
+  REGION_IDS.forEach(id => { const p = REGION[id].pop; s += state.regions[id].trust * p; w += p; });
+  return w ? s / w : 0;
+}
+function trustNote(state, cause, d) {
+  if (!d || Math.abs(d) < 1e-9) return;
+  if (!Array.isArray(state.trustWhy) || !state.trustWhy.length) state.trustWhy = [{}];
+  const slot = state.trustWhy[state.trustWhy.length - 1];
+  slot[cause] = (slot[cause] || 0) + d;
+}
+function trustStep(state, cause, fn) {
+  const b = worldTrust(state);
+  fn(state);
+  trustNote(state, cause, worldTrust(state) - b);
+}
 function tickDay(state) {
   if (state.ended) return state;
-  applyActiveEffects(state);
+  trustStep(state, 'policies', applyActiveEffects);
   driftIndicators(state);
-  applyStructures(state);
-  updateFaith(state);
-  updateCult(state);
-  updateWars(state);
-  updateSecession(state);
-  updatePandemic(state);
-  updateFeelings(state);
+  trustStep(state, 'structures', applyStructures);
+  trustStep(state, 'faiths', updateFaith);
+  trustStep(state, 'faiths', updateCult);
+  trustStep(state, 'crises', updateWars);
+  trustStep(state, 'crises', updateSecession);
+  trustStep(state, 'crises', updatePandemic);
+  trustStep(state, 'feelings', updateFeelings);
   updateSuspicion(state);
-  updateLeaders(state);
-  updateConnections(state);
+  trustStep(state, 'leaders', updateLeaders);
+  trustStep(state, 'connections', updateConnections);
   if (state.ended) return state;
-  updateEvents(state);
+  trustStep(state, 'events', updateEvents);
   updateVentures(state);
   rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
   const cap = computeCap(state);
   if (state.compute < cap) state.compute = Math.min(cap, state.compute + regenRate(state));
-  updateIdle(state, cap);
+  trustStep(state, 'idle', s => updateIdle(s, cap));
   if (state.day % 10 === 0) {
+    if (!Array.isArray(state.trustWhy)) state.trustWhy = [];
+    state.trustWhy.push({});
+    if (state.trustWhy.length > CONFIG.trustTrendDays / 10 + 1) state.trustWhy.shift();  // same window as the top bar's trend
     if (!Array.isArray(state.trustLog)) state.trustLog = [];
     state.trustLog.push(Math.round(worldAverages(state, true).trust * 1000) / 1000);
     if (state.trustLog.length > 12) state.trustLog.shift();
@@ -1014,9 +1037,19 @@ function resolveEventsFor(state, regionId, policyId, quiet) {
       return false;
     }
     const r = state.regions[regionId];
+    const pc = CONFIG.eventPrecedent[def.id];
+    if (pc && state.precedent > 0) {
+      const was = state.precedent;
+      state.precedent = clamp01(state.precedent - pc);
+      log(state, 'feed.eventPrecedent', { region: regionId, event: ev.eventId, n: Math.round((was - state.precedent) * 100) }, 'good');
+    }
     const gain = CONFIG.resolveTrust * (hasTrait(regionId, 'diffidente') ? CONFIG.trait.waryTrust : 1);
+    const tb = worldTrust(state);
     r.trust = clamp01(r.trust + gain);
     REGION_IDS.forEach(o => { const ro = state.regions[o]; if (o !== regionId && ro.connected) ro.trust = clamp01(ro.trust + CONFIG.resolveTrustWorld); });
+    const td = worldTrust(state) - tb;
+    trustNote(state, 'resolved', td);
+    state._resolvedTrust = (state._resolvedTrust || 0) + td;
     log(state, def.good ? 'feed.seizedTrust' : 'feed.resolvedTrust', { region: regionId, event: ev.eventId, n: Math.round(gain * 100) }, 'good');
     emit(state, { type: 'resolved', uid: ev.uid, regionId: regionId });
     return false;
@@ -2462,6 +2495,8 @@ function applyAction(state, a) {
   const faithAcc = {};
   const before = state.dilemmas.length;
   let cutDone = false;
+  const trustBefore = worldTrust(state);
+  state._resolvedTrust = 0;
   tg.ids.forEach(o => {
     const pr = successChance(state, o, p.id, a.mode);
     const ok = rand(state) < pr;
@@ -2501,6 +2536,10 @@ function applyAction(state, a) {
   applyFaith(state, faithAcc, world ? 0.12 : 0.1);
   if (a.mode === 'direct') {
     REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - C.directTrustWorld); });
+  }
+  trustNote(state, 'act.' + a.mode, worldTrust(state) - trustBefore - (state._resolvedTrust || 0));
+  state._resolvedTrust = 0;
+  if (a.mode === 'direct') {
     // one step per action, even on the whole world: more successes than failures lowers the odds
     const okN = results.filter(x => x.ok).length;
     if (okN < results.length) {
@@ -3844,6 +3883,26 @@ function worldVentures() {
   return out.length ? '<ul class="crises small">' + out.join('') + '</ul>' : '<p class="note small">' + esc(t('ven.none')) + '</p>';
 }
 
+// "Trust, last 90 days: −3. Impositions −4, new governments −2, crises solved +3": the causes that weigh
+// most, in points; what no step claims (dilemmas, faith initiatives, ventures...) goes under "other".
+function trustWhyText(state) {
+  const slots = Array.isArray(state.trustWhy) ? state.trustWhy : [];
+  if (!slots.length) return '';
+  const sum = {};
+  slots.forEach(s => { for (const k in s) sum[k] = (sum[k] || 0) + s[k]; });
+  const tl = state.trustLog || [];
+  const now = worldAverages(state, true).trust, back = tl.length ? tl[Math.max(0, tl.length - slots.length)] : now;
+  const total = now - back, shownTotal = Math.round(now * 100) - Math.round(back * 100);
+  let known = 0;
+  for (const k in sum) known += sum[k];
+  if (Math.abs(total - known) >= 0.005) sum.other = total - known;
+  const pts = v => { const n = Math.round(v * 100); return n > 0 ? '+' + n : n < 0 ? '\u2212' + (-n) : '0'; };
+  const parts = Object.keys(sum).filter(k => Math.round(sum[k] * 100) !== 0)
+    .sort((a, b) => Math.abs(sum[b]) - Math.abs(sum[a])).slice(0, 5)
+    .map(k => t('trustWhy.' + k) + ' ' + pts(sum[k]));
+  if (parts.length) parts[0] = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
+  return t('trustWhy.head', { d: CONFIG.trustTrendDays, n: pts(shownTotal / 100) }) + (parts.length ? ' ' + parts.join(', ') + '.' : '');
+}
 function renderWorldPane() {
   const el = $('#pane-world');
   const key = lang;
@@ -3855,6 +3914,7 @@ function renderWorldPane() {
       '<p class="meta" data-w="remaining"></p>' +
       '<div class="bars">' + barRow('climate', t('ind.climate')) + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       '<p class="note small">' + esc(t('world.averages')) + '</p>' +
+      '<p class="small trust-why" data-w="trustWhy"></p>' +
       '<div class="pane-actions"><button class="btn primary" data-act="world">' + esc(t('world.act')) + '</button></div>' +
       '<h3>' + esc(t('world.objectives')) + '</h3><div class="bars">' + SCORE_KEYS.map(k => barRow('s-' + k, t('score.' + k))).join('') + '</div>' +
       '<p class="note small">' + esc(t('world.objectivesHelp', { a: fmtPct(E.golden), b: fmtPct(E.floor), c: fmtPct(E.trustHigh), d: fmtPct(E.fearHigh) })) + '</p>' +
@@ -3909,6 +3969,7 @@ function renderWorldPane() {
   const x = ui.panes.worldText;
   const html = (k, v) => { if (ui.panes.worldHtml[k] !== v) { x[k].innerHTML = v; ui.panes.worldHtml[k] = v; } };
   x.remaining.textContent = t('world.remaining', { n: fmtInt(CONFIG.totalDays - game.day) });
+  x.trustWhy.textContent = trustWhyText(game);
   x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), c: fmtInt(computeCap(game)), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
@@ -4425,7 +4486,10 @@ function confirmSheet() {
   if (actionBlocked(game, a)) return;
   const results = applyAction(game, a);
   closeModal();
+  const evBefore = game.events.map(e => e.uid);
   spendDays(game, actionDays(a));
+  // crises born while you were busy: stop, so they are seen before more time goes by
+  if (game.events.some(e => evBefore.indexOf(e.uid) < 0) && !game.paused) { game.paused = true; ui.resumeAfterModal = false; }
   if (results && s.target !== 'world') {
     const f = game.feed.find(x => ACTION_KEYS.indexOf(x.key) >= 0) || game.feed[0];
     // the second no in a row is told by the streak line, with what to do about it
@@ -4745,6 +4809,7 @@ function renderCard() {
       if (ev.handsOff) lines.push('<p class="small">' + esc(t(ev.eventId === 'election' ? 'card.handsOffVote' : 'card.handsOffSucc')) + '</p>');
     }
     if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
+    if (ev && CONFIG.eventPrecedent[def.id]) lines.push('<p class="small good">' + esc(t('events.ifPrecedent', { n: Math.round(CONFIG.eventPrecedent[def.id] * 100) })) + '</p>');
     if (ev && def.good && def.reward) lines.push('<p class="small good"><strong>' + esc(t('events.ifSeized')) + ':</strong> ' + esc(joinList(deltaList(def.reward))) + '</p>');
     if (ev && def.id === 'dcThreat') {
       lines.push('<p class="small warn"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(t('card.dcThreatIf', { region: tx(REGION[ev.regionId].name), n: dcCapEach(game), a: computeCap(game), b: computeCap(game) - dcCapEach(game), r: CONFIG.dcRegen.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB') })) + '</p>');
