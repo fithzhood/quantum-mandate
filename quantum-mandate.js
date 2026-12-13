@@ -108,6 +108,10 @@ const CONFIG = {
   punishHappiness: 0.05,
   punishWorldFear: 0.02,
   punishPrecedent: 0.04,
+  // Punishing a refusal can make the region give in and apply the order after all: the chance is the same
+  // formula as a new order (trust, fear, hate, burden, precedent, leader, war), computed with the fear and
+  // hate the punishment has just added, times this share.
+  punishYield: 0.6,
   forgiveTrust: 0.03,
   forgivePrecedent: 0.05,
   precedentDecay: 0,            // v41: no longer fades by itself (was 0.003 a day)
@@ -2781,6 +2785,31 @@ function dilemmaChanges(id, choice) {
   };
 }
 
+function canYield(d) {
+  const p = POLICY[d.policyId];
+  return !!p && (!p.special || p.id === 'datacenter');
+}
+// The chance a punished region gives in. Called on the state *after* the punishment has been applied.
+function yieldChance(state, d) {
+  if (!canYield(d) || !state.regions[d.regionId] || !state.regions[d.regionId].connected) return 0;
+  return clamp01(successChance(state, d.regionId, d.policyId, 'order') * CONFIG.punishYield);
+}
+function applyYield(state, d) {
+  const p = POLICY[d.policyId], o = d.regionId;
+  const faithAcc = {};
+  if (p.special) specialPolicy(state, o, p, 'order', null);
+  else {
+    realmOf(state, o).forEach(id => {
+      implementPolicy(state, id, p, 'order');
+      resolveEventsFor(state, id, p.id, false);
+      buildFromPolicy(state, id, p, 'order', false);
+      crisisResponse(state, id, p, 'order', false);
+    });
+    afterPolicy(state, o, p, 'order', false, faithAcc);
+  }
+  applyFaith(state, faithAcc, 0.1);
+}
+
 function applyDilemmaChoice(state, d, choice) {
   const c = dilemmaChanges(d.regionId, choice);
   const r = state.regions[d.regionId];
@@ -2799,6 +2828,13 @@ function resolveDilemma(state, choice) {
   if (choice === 'punish') {
     state.stats.punishments += 1;
     log(state, 'feed.punished', { region: d.regionId }, 'warn');
+    if (canYield(d)) {
+      if (rand(state) < yieldChance(state, d)) {
+        state.stats.yielded = (state.stats.yielded || 0) + 1;
+        log(state, 'feed.punishYield', { region: d.regionId, policy: d.policyId }, 'warn');
+        applyYield(state, d);
+      } else log(state, 'feed.punishHold', { region: d.regionId, policy: d.policyId }, 'bad');
+    }
   } else {
     state.stats.forgiveness += 1;
     log(state, 'feed.forgiven', { region: d.regionId }, 'info');
@@ -2814,7 +2850,8 @@ function forecastDilemma(state, choice) {
   const before = avg(state);
   const copy = JSON.parse(JSON.stringify({ regions: state.regions, precedent: state.precedent, day: state.day, wars: state.wars, cult: state.cult }));
   applyDilemmaChoice(copy, d, choice);
-  return { changes: dilemmaChanges(d.regionId, choice), before: before, after: avg(copy), precedentBefore: state.precedent, precedentAfter: copy.precedent };
+  const yieldP = choice === 'punish' ? yieldChance(Object.assign({}, state, copy), d) : null;
+  return { changes: dilemmaChanges(d.regionId, choice), before: before, after: avg(copy), precedentBefore: state.precedent, precedentAfter: copy.precedent, yieldP: yieldP };
 }
 
 // =================================================================== end of mandate
@@ -4557,10 +4594,11 @@ function renderDilemma() {
     const ch = fc.changes;
     const world = deltaList(ch.world);
     return '<div class="choice choice-' + choice + '"><h3>' + esc(t('dil.' + choice + 'Head')) + '</h3>' +
-      '<p class="small">' + esc(t('dil.' + choice + 'Desc')) + '</p><ul class="small fc">' +
+      '<p class="small">' + esc(t('dil.' + choice + 'Desc', { k: Math.round(CONFIG.punishYield * 100) })) + '</p><ul class="small fc">' +
       '<li>' + esc(t('dil.target', { region: tx(reg.name), list: joinList(deltaList(ch.target)) })) + '</li>' +
       (world.length ? '<li>' + esc(t('dil.world', { list: joinList(world) })) + '</li>' : '') +
       '<li>' + esc(t('dil.precedent', { a: fmtPct(fc.precedentBefore), b: fmtPct(fc.precedentAfter) })) + '</li>' +
+      (fc.yieldP != null && canYield(d) ? '<li>' + esc(t('dil.yield', { policy: tx(POLICY[d.policyId].name), a: pr(fc.yieldP) })) + '</li>' : '') +
       '<li>' + esc(t('dil.nextOrders', { a: pr(fc.after) })) + '</li></ul>' +
       '<button class="btn ' + (choice === 'punish' ? 'danger' : 'primary') + '" data-dilemma="' + choice + '">' + esc(t('dil.' + choice)) + '</button></div>';
   };

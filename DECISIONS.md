@@ -396,3 +396,7 @@ Dal primo "Gradimento" del bot: il ciclo crisi-consiglio-imposizione si ripete, 
 ## v46: figure dei dodici eventi nuovi
 
 Le sei crisi a bivio e le sei persone della v45 hanno la loro figura, fatta con Gemini con lo stesso prefisso di stile delle altre (`tools/image-prompts.json`). Originali in `tools/art-src`, derivate a 1024 px in `assets/img`.
+
+## v47: la punizione può far passare l'ordine
+
+Chiesto da Luca: punire un rifiuto deve avere una probabilità di far recepire l'ordine. Il fattore scelto è lo stesso calcolo di un ordine nuovo (fiducia, paura, odio, peso della politica, precedente, leader, guerra), rifatto sullo stato di *dopo* la punizione e moltiplicato per `CONFIG.punishYield` = 0,6. Così la paura aggiunta dalla punizione aiuta, l'odio che porta con sé frena, e un leader che non cede agli ordini non cede nemmeno qui. Si legge sulla carta del dilemma ("Che l'ordine passi comunque": è sfocata finché non scansioni, come le altre percentuali) e in cronaca. Se passa, la politica si applica come un ordine riuscito, ma il precedente non scende: è un ordine strappato, non accettato. Le operazioni speciali (fantoccio, invasione, incidente, presa del governo) restano escluse; il data center è incluso. Misura: 27% mostrato, 30% su 400 prove.
