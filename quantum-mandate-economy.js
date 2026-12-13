@@ -82,6 +82,8 @@ EVENTS.push(
 
 Object.assign(STRINGS.it, {
   'layer.inflation': 'Inflazione',
+  'card.leaves': 'resta una struttura: {s}',
+  'trustWhy.since': 'Fiducia dal {date}: {n}.',
   'trustWhy.head': 'Fiducia negli ultimi {d} giorni: {n}.',
   'trustWhy.policies': 'politiche al lavoro',
   'trustWhy.structures': 'strutture',
@@ -143,6 +145,8 @@ Object.assign(STRINGS.it, {
 });
 Object.assign(STRINGS.en, {
   'layer.inflation': 'Inflation',
+  'card.leaves': 'it leaves a structure behind: {s}',
+  'trustWhy.since': 'Trust since {date}: {n}.',
   'trustWhy.head': 'Trust over the last {d} days: {n}.',
   'trustWhy.policies': 'policies at work',
   'trustWhy.structures': 'structures',

@@ -370,3 +370,9 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
   - Se durante i giorni di un'azione nasce un evento, alla fine dell'azione il gioco si mette in pausa: niente più crisi scoperte due settimane dopo.
   - Le imposizioni non falliscono più del dovuto: su 1.500 tiri con probabilità media dell'81% ne sono fallite il 15,9%. Il 23% del bot (7 su 30) è sfortuna.
   - Il bersaglio sbagliato con una carta aperta veniva dallo strumento del bot, che quando la carta copriva la regione cliccava a forza e colpiva la carta. Ora lo strumento lo dice e non clicca; e "avanza" si ferma subito, anche quando compare un evento nuovo.
+
+## v43: la carta dice cosa resta, il bilancio della fiducia dice da quando conta
+
+- La carta di una crisi elenca fra le conseguenze anche la struttura negativa che resterebbe se la lasci scadere ("resta una struttura: Rete clientelare"): milizie, tendopoli, rete clientelare esistevano già, ma il bot l'ha scoperto solo dopo.
+- Il bilancio della fiducia nella scheda Mondo, finché non ha 90 giorni di storia (una partita nuova, o un salvataggio di prima della v42), dice "Fiducia dal 22 set 2041: …" e somma solo quello che ha visto, senza inventare un "altro".
+- Valutate e lasciate: il clic sulla lista Eventi che apriva la carta sbagliata e "Agisci" che non faceva nulla vengono dallo strumento del bot (bottoni con lo stesso nome, scheda nascosta), non dal gioco.

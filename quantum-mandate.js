@@ -653,7 +653,7 @@ function worldTrust(state) {
 }
 function trustNote(state, cause, d) {
   if (!d || Math.abs(d) < 1e-9) return;
-  if (!Array.isArray(state.trustWhy) || !state.trustWhy.length) state.trustWhy = [{}];
+  if (!Array.isArray(state.trustWhy) || !state.trustWhy.length) { state.trustWhy = [{}]; if (state.trustWhyFrom == null) state.trustWhyFrom = state.day; }
   const slot = state.trustWhy[state.trustWhy.length - 1];
   slot[cause] = (slot[cause] || 0) + d;
 }
@@ -686,6 +686,7 @@ function tickDay(state) {
   trustStep(state, 'idle', s => updateIdle(s, cap));
   if (state.day % 10 === 0) {
     if (!Array.isArray(state.trustWhy)) state.trustWhy = [];
+    if (state.trustWhyFrom == null) state.trustWhyFrom = state.day;
     state.trustWhy.push({});
     if (state.trustWhy.length > CONFIG.trustTrendDays / 10 + 1) state.trustWhy.shift();  // same window as the top bar's trend
     if (!Array.isArray(state.trustLog)) state.trustLog = [];
@@ -3891,17 +3892,22 @@ function trustWhyText(state) {
   const sum = {};
   slots.forEach(s => { for (const k in s) sum[k] = (sum[k] || 0) + s[k]; });
   const tl = state.trustLog || [];
-  const now = worldAverages(state, true).trust, back = tl.length ? tl[Math.max(0, tl.length - slots.length)] : now;
-  const total = now - back, shownTotal = Math.round(now * 100) - Math.round(back * 100);
   let known = 0;
   for (const k in sum) known += sum[k];
-  if (Math.abs(total - known) >= 0.005) sum.other = total - known;
+  // a ledger younger than the window (a save from before v42): count only what it saw, from when it started
+  const young = state.trustWhyFrom != null && state.day - state.trustWhyFrom < CONFIG.trustTrendDays;
+  let shownTotal = Math.round(known * 100);
+  if (!young) {
+    const now = worldAverages(state, true).trust, back = tl.length ? tl[Math.max(0, tl.length - slots.length)] : now;
+    shownTotal = Math.round(now * 100) - Math.round(back * 100);
+    if (Math.abs(now - back - known) >= 0.005) sum.other = now - back - known;
+  }
   const pts = v => { const n = Math.round(v * 100); return n > 0 ? '+' + n : n < 0 ? '\u2212' + (-n) : '0'; };
   const parts = Object.keys(sum).filter(k => Math.round(sum[k] * 100) !== 0)
     .sort((a, b) => Math.abs(sum[b]) - Math.abs(sum[a])).slice(0, 5)
     .map(k => t('trustWhy.' + k) + ' ' + pts(sum[k]));
   if (parts.length) parts[0] = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
-  return t('trustWhy.head', { d: CONFIG.trustTrendDays, n: pts(shownTotal / 100) }) + (parts.length ? ' ' + parts.join(', ') + '.' : '');
+  return (young ? t('trustWhy.since', { date: fmtDate(state.trustWhyFrom), n: pts(shownTotal / 100) }) : t('trustWhy.head', { d: CONFIG.trustTrendDays, n: pts(shownTotal / 100) })) + (parts.length ? ' ' + parts.join(', ') + '.' : '');
 }
 function renderWorldPane() {
   const el = $('#pane-world');
@@ -4792,6 +4798,8 @@ function renderCard() {
   if (body.getAttribute('data-key') !== key) {
     body.setAttribute('data-key', key);
     const ignore = def.ignore ? deltaList(def.ignore) : [];
+    // what an unanswered crisis leaves behind, said before it happens
+    STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) ignore.push(t('card.leaves', { s: tx(st.name) })); });
     const lines = [];
     const contest = ev && ev.cands;
     $('#card').classList.toggle('wide', !!contest);
