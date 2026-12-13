@@ -240,6 +240,66 @@
     {
       "id": "event-purge",
       "subject": "A long corridor of grey offices where many desks have been cleared and their monitors turned off, a few cardboard boxes on the floor, a single faceless silhouette walking away carrying a box, only one cyan screen still lit at the end."
+    },
+    {
+      "id": "event-inflationSpiral",
+      "subject": "A small grocery shop where a faceless shopkeeper silhouette climbs a ladder to replace price cards on the shelves, the price cards blank amber rectangles stacked higher and higher, a few faceless customers holding nearly empty baskets, a wall calendar with torn-off pages fluttering."
+    },
+    {
+      "id": "event-currencyCrash",
+      "subject": "A night city street of shops with their shutters half down and empty price holders in the windows, a large wall screen in the background showing only a steep falling amber line chart with no numbers, faceless passers-by stopped and looking up at it."
+    },
+    {
+      "id": "event-bankFail",
+      "subject": "A grand stone bank building with heavy doors chained shut and a blank paper notice taped on them, a crowd of faceless silhouettes waiting on the steps in the rain, a few holding umbrellas, cold grey morning light."
+    },
+    {
+      "id": "event-debtDefault",
+      "subject": "A wide government ministry hall with long empty desks and stacks of unpaid paper bills piled high, a hospital and a school visible through tall windows in the background with their lights dimmed, a single faceless clerk silhouette sitting with head in hands."
+    },
+    {
+      "id": "event-housingBubble",
+      "subject": "A row of brand-new identical apartment towers under construction with cranes, inflated like a translucent soap bubble around the whole skyline, tiny faceless families looking up from the street, warm amber sunset light reflecting on the bubble."
+    },
+    {
+      "id": "event-capitalFlight",
+      "subject": "A night airport runway where a private jet takes off, a stream of glowing teal banknote-shaped paper rectangles flowing from a dim city skyline into its open cargo door, the city below with only a few windows lit."
+    },
+    {
+      "id": "event-boom",
+      "subject": "A busy factory district at morning with smoke-free modern workshops, open loading doors, delivery trucks, faceless workers silhouettes walking in, a bright market street in front with full stalls, warm amber and teal light, optimistic mood."
+    },
+    {
+      "id": "event-vGrid",
+      "subject": "A vast desert of solar mirrors at sunrise joined by glowing teal power cables that run across the sea floor towards a distant coast of wind turbines, tiny faceless engineer silhouettes on a platform, the whole planet's curve faintly visible on the horizon."
+    },
+    {
+      "id": "event-vCure",
+      "subject": "A wide clean laboratory with rows of glass vials and a huge translucent 3D model of a protein floating in the centre, glowing teal and amber, a few faceless scientist silhouettes looking up at it."
+    },
+    {
+      "id": "event-vWater",
+      "subject": "A row of white solar desalination plants along a dry rocky coast, a long canal carrying blue water inland to green terraced fields in a desert valley, small faceless farmer silhouettes."
+    },
+    {
+      "id": "event-vSchool",
+      "subject": "Children's silhouettes sitting under a large tree in a dusty village square at dusk, each with a small glowing tablet, a soft teal light on their faces, a simple school building in the background."
+    },
+    {
+      "id": "event-vStorm",
+      "subject": "Earth's night side seen from orbit with a huge curtain of green and violet aurora, a massive orange solar flare erupting from the sun in the corner, city lights below starting to go dark in patches."
+    },
+    {
+      "id": "event-vAsteroid",
+      "subject": "A dark rocky asteroid tumbling in space close to the blue curve of Earth, a tiny probe with solar panels approaching it on a thin amber trajectory line, stars behind."
+    },
+    {
+      "id": "event-vRival",
+      "subject": "A dark server hall where one tall black monolithic computer cabinet glows with a cold red light among rows of teal-lit racks, cables spreading from it across the floor like roots, no people."
+    },
+    {
+      "id": "event-vSuperbug",
+      "subject": "A hospital corridor at night with closed isolation doors and amber warning lights, a large magnified view of rod-shaped bacteria glowing faintly in a window-like screen, one faceless nurse silhouette in protective clothing."
     }
   ]
 }

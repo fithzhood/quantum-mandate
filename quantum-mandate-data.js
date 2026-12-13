@@ -930,7 +930,7 @@ const EPILOGUES = [
 
 // Map layers, in toggle order. invert: a high value is bad.
 const LAYERS = [
-  { id: 'happiness' }, { id: 'peace' }, { id: 'health' }, { id: 'hunger', invert: true },
+  { id: 'happiness' }, { id: 'peace' }, { id: 'health' }, { id: 'hunger', invert: true }, { id: 'inflation', invert: true },
   { id: 'trust' }, { id: 'fear', invert: true }, { id: 'hate', invert: true }
 ];
 
@@ -1180,6 +1180,7 @@ Object.assign(STRINGS.it, {
   'act.alreadyPuppet': 'Qui governa già un tuo fantoccio.',
   'act.cover': 'Cancella le tracce, {c} di calcolo',
   'act.coverHelp': 'Sospetto −{n}. Non scende sotto {m}, il minimo dovuto ai fantocci che hai.',
+  'act.coverPrice': 'Il prezzo cresce con le tracce da cancellare, e ogni punto costa di più quanto più sospetto c’è già.',
   'act.supportSide': 'Il fronte si sposta di {n} punti verso {side}.',
   'act.enemyHate': 'Odio +{n} nelle regioni che combattono contro di lei.',
   'act.faithLine': 'Fedi: {list}.',
@@ -1342,6 +1343,7 @@ Object.assign(STRINGS.en, {
   'act.alreadyPuppet': 'A puppet of yours already governs here.',
   'act.cover': 'Cover your tracks, {c} compute',
   'act.coverHelp': 'Suspicion −{n}. It does not go below {m}, the floor set by your puppets.',
+  'act.coverPrice': 'The price grows with the traces to erase, and each point costs more the more suspicion there already is.',
   'act.supportSide': 'The front moves {n} points towards {side}.',
   'act.enemyHate': 'Hate +{n} in the regions fighting against it.',
   'act.faithLine': 'Faiths: {list}.',
