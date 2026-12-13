@@ -479,3 +479,22 @@ Richiesta di Luca: nazioni vicine di idee simili possono allearsi. Ciò che si f
 - Rottura: ogni giorno si ricalcola l'affinità; sotto 0,45 l'alleanza si rompe e la cronaca dice perché (nuovo governo, guerra fra loro, fantoccio). Un colpo di stato o una presa del governo da parte dell'IA bastano.
 - Fusione: un'alleanza di almeno 8 anni, con affinità almeno 0,7 e tutti e due in pace, ha lo 0,06% al giorno (circa una volta in cinque anni) di diventare un paese solo. Il più piccolo entra nel più grande senza guerra e senza occupazione (`r.union`): la mappa non lo tratteggia, il pannello dice "unita per scelta dei due paesi", e una terra unita si separa solo con l'odio sopra 0,5.
 - Nelle partite simulate (6 partite di 25 anni): da 3 a 8 alleanze per partita, un'unione in quattro su sei; le guerre crescono di poco perché si allargano agli alleati.
+
+## v58: gli atti verso altri paesi possono fallire
+
+Richiesta di Luca: le scelte da governo che coinvolgono un altro paese devono avere una probabilità di riuscita. La religione di stato, che resta dentro il paese, no.
+- Patto: il vicino lo pesa come un tuo consiglio (`successChance` della mediazione, con fiducia, odio, capo e forma di governo), +10 perché è un'offerta, +30% dell'affinità (v57). Se rifiuta, il calcolo è perso e i sei mesi di attesa valgono lo stesso.
+- Aiuti: come un consiglio sul cibo, +20 perché un dono si accetta più volentieri. Se rifiuta, calcolo perso.
+- Embargo: regge in base alle due forze (60% alla pari, ±50% del divario). Se non regge, passa il contrabbando: lì solo il 40% dell'effetto, mentre i prezzi da te salgono lo stesso.
+- Invasione: la guerra comincia comunque; la probabilità di sfondare segue le due forze. Se sfonda il fronte parte a tuo favore (+0,15), se viene respinta parte contro di te (−0,12).
+- Verso un paese che governi già tu, o un fantoccio, patto e aiuti riescono sempre.
+- Limiti 5-95%. Nel pannello: la probabilità, il perché in una riga, e cosa succede se va male. Misurata su 200 tiri: mostrata e reale coincidono (55/52, 60/56, 49/47, 39/40).
+
+## v59: il PIL, e la guerra dell'IA costa di più
+
+La v58 non è stata pubblicata da sola: esce insieme a questa.
+- PIL (richiesta di Luca), nuovo modulo `quantum-mandate-gdp.js`. Ogni regione ha un PIL per abitante, in migliaia di dollari l'anno, con valori di partenza arrotondati e realistici (Stati Uniti 85, Unione europea 54, Cina 28, Africa orientale 4...). Il mondo inventato usa gli stessi numeri, perché gli slot sono gli stessi. Crescita annua: 1,5% per tutti; fino a 2,5% in più per i paesi poveri, che scende a zero a 80 mila; poi pace, salute e felicità sopra o sotto la metà, la fame, l'inflazione oltre 25, la guerra (−4), lo scollegamento (−2) e l'embargo (−3). Il totale resta fra −6 e +8% l'anno, e un'economia non scende mai sotto un terzo del valore iniziale.
+- A che cosa serve il PIL: un paese più ricco combatte meglio (forza in guerra × (PIL / media del mondo)^0,25); un'economia che si restringe toglie felicità e una che cresce ne aggiunge un poco (crescita × 0,15 l'anno). Sulla mappa c'è la scheda PIL, in scala logaritmica fra 2 e 100 mila; nel pannello della regione una riga con PIL per abitante, crescita e totale; nella scheda Mondo il PIL mondiale.
+- Taratura: con la prima versione molti paesi crollavano a 1 e altri arrivavano a 270 in 25 anni. Ricalibrata: nelle partite simulate il PIL medio finale sta fra 19 e 33 mila, e gli esiti finali restano nella forchetta di prima.
+- Invasione da governo (dal diario del bot: "paura +3 e fiducia −2 sono pochi per un'IA che attacca un paese"): ora paura nel mondo +6, fiducia nel mondo −6, odio nell'invaso +15 e nei suoi alleati +8, tutte le fedi −3, sospetto +10.
+- Pannello da governo (sempre dal bot: "non vedo quale vicino ho selezionato"): il bersaglio scelto è pieno del colore d'accento, e una riga dice "Scelto: ...".

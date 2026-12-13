@@ -687,6 +687,7 @@ function tickDay(state) {
   trustStep(state, 'crises', updateTerror);
   trustStep(state, 'crises', govDaily);
   trustStep(state, 'crises', updateAlliances);
+  trustStep(state, 'crises', gdpDaily);
   updateVentures(state);
   rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
@@ -1962,7 +1963,7 @@ function realmStrength(state, o) {
   realmOf(state, o).forEach(id => { s += Math.sqrt(REGION[id].pop) * (0.6 + 0.4 * state.regions[id].peace) * (id === o ? 1 : CONFIG.warOccupied); });
   const r = state.regions[o];
   if ((r.weak || 0) > state.day) s *= 1 - (r.weakBy || 0);
-  return s;
+  return s * gdpForce(state, o);
 }
 
 function startWar(state, a, b, kind) {
@@ -3503,7 +3504,7 @@ function sizeMarkers() {
 // The map colours the spread that is there now: the worst connected region at the dark end, the best at
 // the light end, never less than CONFIG.mapMinSpan apart. The legend says the two numbers.
 function mapRange(layer) {
-  const gs = REGION_IDS.filter(id => game.regions[id].connected).map(id => goodness(layer, shown(game, id)[layer]));
+  const gs = REGION_IDS.filter(id => game.regions[id].connected).map(id => layerG(layer, layerV(game, id, layer)));
   if (!gs.length) return [0, 1];
   let lo = Math.min.apply(null, gs), hi = Math.max.apply(null, gs);
   const span = CONFIG.mapMinSpan;
@@ -3524,8 +3525,8 @@ function renderMap() {
     const tl = ui.tiles[id];
     if (!tl) return;
     const r = game.regions[id];
-    const v = shown(game, id)[layer];
-    const g = mapShade(goodness(layer, v), rg);
+    const v = layerV(game, id, layer);
+    const g = mapShade(layerG(layer, v), rg);
     const color = r.connected ? scaleColor(g) : 'url(#hatch)';
     if (color !== tl.color) { tl.body.style.fill = color; tl.color = color; }
     const own = ownerOf(game, id);
@@ -3535,10 +3536,10 @@ function renderMap() {
     tl.g.classList.toggle('puppet', !!game.regions[own].puppet);
     const code = tx(REGION[own].code);
     if (tl.code.textContent !== code) tl.code.textContent = code;
-    const valText = r.connected ? String(fmtPct(v)) : '';
+    const valText = r.connected ? layerFmt(layer, v) : '';
     if (tl.valText !== valText) { tl.val.textContent = valText; tl.valText = valText; }
     tl.g.setAttribute('aria-label', r.connected
-      ? t('aria.tile', { region: tx(REGION[id].name), layer: t('layer.' + layer).toLowerCase(), n: fmtPct(v) })
+      ? t('aria.tile', { region: tx(REGION[id].name), layer: t('layer.' + layer).toLowerCase(), n: layerFmt(layer, v) })
       : t('aria.tileOff', { region: tx(REGION[id].name) }));
     const nRej = r.connected ? recentRefusals(r, game.day).length : 0;
     const rejText = nRej >= CONFIG.refuseStreak ? '\u00d7' + nRej : '';
@@ -3630,8 +3631,8 @@ function renderLayers() {
   const box = $('#layers');
   const rg = game ? mapRange(ui.layer) : [0, 1];
   const inv = !!BAD_KEYS[ui.layer];
-  const val = g => fmtPct(inv ? 1 - g : g);
-  const avg = game ? fmtPct(worldAverages(game, true)[ui.layer]) : '';
+  const val = g => ui.layer === 'gdp' ? fmtGdp(gdpFromGood(g)) : fmtPct(inv ? 1 - g : g);
+  const avg = !game ? '' : ui.layer === 'gdp' ? fmtGdp(worldGdp(game).perHead) : fmtPct(worldAverages(game, true)[ui.layer]);
   const key = lang + ui.layer + val(rg[0]) + val(rg[1]) + avg;
   if (ui.keys.layers === key) return;
   ui.keys.layers = key;
@@ -3640,7 +3641,8 @@ function renderLayers() {
     '<span class="legend" aria-hidden="true"><span>' + esc(t('scale.bad')) + ' <b class="num">' + val(rg[0]) + '</b></span><span class="legend-ramp"></span><span><b class="num">' + val(rg[1]) + '</b> ' + esc(t('scale.good')) + '</span></span>' +
     (LAYERS.find(l => l.id === ui.layer).invert ? '<span class="layer-note">' + esc(t('scale.lower')) + '</span>' : '') +
     (game ? '<span class="layer-note">' + esc(t('scale.avg', { n: avg })) + '</span>' : '') +
-    (ui.layer === 'inflation' ? '<span class="layer-note">' + esc(t('scale.inflPain', { n: fmtPct(CONFIG.inflation.pain) })) + '</span>' : '');
+    (ui.layer === 'inflation' ? '<span class="layer-note">' + esc(t('scale.inflPain', { n: fmtPct(CONFIG.inflation.pain) })) + '</span>' : '') +
+    (ui.layer === 'gdp' ? '<span class="layer-note">' + esc(t('scale.gdp')) + '</span>' : '');
 }
 
 // ------------------------------------------------------------ panes
@@ -3682,6 +3684,7 @@ function regionDyn(id) {
   if (r.puppet) out.push('<p class="small puppet-line">' + esc(t('region.puppet')) + '</p>');
   const gl = griefLine(game, id);
   if (gl) out.push(gl);
+  out.push(gdpLine(game, id));
   const w = warOf(game, id);
   if (w) {
     out.push('<p class="small bad-line">' + esc(t('region.war', { list: warEnemies(w, id).map(x => tx(REGION[x].name)).join(', '), n: fmtPct(w.level), f: frontText(w, id) })) + '</p>');
@@ -4031,7 +4034,7 @@ function renderWorldPane() {
       '<p class="meta" data-w="remaining"></p>' +
       '<div class="bars">' + barRow('climate', t('ind.climate')) + INDICATORS.map(k => barRow(k, t('layer.' + k), k === 'trust' ? 'gap' : '')).join('') + '</div>' +
       '<p class="note small">' + esc(t('world.averages')) + '</p>' +
-      '<p class="small" data-w="climateHow"></p>' +
+      '<p class="small" data-w="climateHow"></p><p class="small" data-w="gdpWorld"></p>' +
       '<p class="small trust-why" data-w="trustWhy"></p>' +
       '<div class="pane-actions"><button class="btn primary" data-act="world">' + esc(t('world.act')) + '</button></div>' +
       '<h3>' + esc(t('world.objectives')) + '</h3><div class="bars">' + SCORE_KEYS.map(k => barRow('s-' + k, t('score.' + k))).join('') + '</div>' +
@@ -4093,6 +4096,7 @@ function renderWorldPane() {
   const ck = lang + Math.floor(game.day / 30) + (game.fusionDay != null);
   if (x.climateHow.dataset.k !== ck) {
     x.climateHow.dataset.k = ck;
+    x.gdpWorld.textContent = gdpWorldLine(game);
     const fe = forecastAction(game, { target: 'world', policyId: 'energy', mode: 'advice' }, false);
     const down = CONFIG.climateDecline * 365 * (game.fusionDay != null ? CONFIG.fusionDecline : 1) * 100;
     x.climateHow.textContent = t('world.climateHow', { d: down.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }),

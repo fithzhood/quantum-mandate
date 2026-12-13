@@ -577,3 +577,8 @@ body[data-tab="events"] .pane-region { display: none; }
 /* the governor's desk */
 .gov-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
 .sheet.gov .sheet-scroll { padding-bottom: 8px; }
+
+/* the governor's choice: the chosen target reads at a glance */
+.sheet.gov .mode[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.sheet.gov .chance { margin-top: 14px; }
+.sheet.gov .gov-picked { font-weight: 600; }
