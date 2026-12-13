@@ -383,7 +383,6 @@ function canReopen(state, o) { return realmOf(state, o).some(x => (state.regions
 // =================================================================== deaths
 // The deaths a crisis would cause, split into three age bands: the region's own age pyramid,
 // weighted by who each cause kills (disease the old, hunger the children, violence the adults).
-function violentEvent(def) { return def.cat === 'conflict' || def.id === 'breadRiot'; }
 function deathEstimate(state, id, deltas, violent, mult) {
   const C = CONFIG.deaths;
   const r = state.regions[id];
@@ -409,8 +408,22 @@ function deathEstimate(state, id, deltas, violent, mult) {
 }
 function addDeaths(a, b) { a.y += b.y; a.a += b.a; a.o += b.o; a.n = (a.n || 0) + (b.n != null ? b.n : b.y + b.a + b.o); return a; }
 function eventDeaths(state, ev) {
-  const def = EVENT[ev.eventId];
-  return deathEstimate(state, ev.regionId, def.ignore, violentEvent(def), hitMult(ev.regionId));
+  const out = { y: 0, a: 0, o: 0, n: 0 };
+  const k = EVENT_DEATHS[ev.eventId];
+  const r = state.regions[ev.regionId];
+  if (!k || !r) return out;
+  const C = CONFIG.deaths;
+  const frail = clamp(C.frailBase - r.health, C.frailMin, C.frailMax);
+  const n = k.rate * REGION[ev.regionId].pop * frail * hitMult(ev.regionId);
+  const age = AGE[ev.regionId];
+  for (const c in k.mix) {
+    const w = DEATH_PROFILE[c];
+    const tot = age.y * w.y + age.a * w.a + age.o * w.o;
+    const m = n * k.mix[c];
+    out.y += m * age.y * w.y / tot; out.a += m * age.a * w.a / tot; out.o += m * age.o * w.o / tot;
+  }
+  out.n = out.y + out.a + out.o;
+  return out;
 }
 function scaleDeltas(d, k) { const o = {}; for (const x in d) o[x] = d[x] * k; return o; }
 // a war's toll over the next `days`, at today's intensity

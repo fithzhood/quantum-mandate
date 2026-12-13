@@ -156,3 +156,18 @@ La build (`v17`) compare in piccolo accanto all'anno, nella barra in alto, così
 ## v18: le morti anche fuori dalle carte (13 dicembre 2026)
 
 Il terzo agente non apriva più le carte: il suo script leggeva solo la lista e la cronaca. Ora ogni evento aperto mostra nella lista «circa N morti se scade», guerre e pandemia «circa N morti al mese», e la cronaca di un evento scaduto dice quante persone sono morte (`feed.expiredDeaths`, nel filtro Crisi).
+
+## v19: morti per evento, non per numeri (13 dicembre 2026)
+
+Il terzo agente ha notato morti senza senso: lo sciopero generale e la corsa agli sportelli producevano migliaia di morti, per lo più bambini, e un colpo di stato in Africa occidentale ne faceva 160.000. Il motivo è che la v16 ricavava le morti da quanto un evento peggiora fame, salute e pace, e la fame di uno sciopero non uccide nessuno.
+
+- **Morti degli eventi.** Ora ogni evento ha un tasso proprio, in morti per milione di abitanti, e le sue cause (`EVENT_DEATHS` in data.js). Si moltiplica ancora per la fragilità sanitaria della regione e per il tratto «fragile».
+- **Tassi.**
+  - Epidemia 150, carestia 200, siccità 25, ondata di calore 80, invasione 150.
+  - Uragano 15, alluvione 12, incendi 3.
+  - Rete elettrica 6.
+  - Colpo di stato 15, crisi di confine 8, scontri tra fedi 25, rivolta del pane 3.
+  - Tutti gli altri, cioè scioperi, banche, corruzione, elezioni, disinformazione e migrazioni: nessun morto.
+- **Nuovo profilo «catastrofe»** per alluvioni, uragani e incendi: colpisce di più chi non riesce a scappare, cioè anziani e bambini.
+- **Malattia.** Pesa di più sugli anziani (6 contro 0,4 degli adulti).
+- **Guerre e pandemia.** Restano calcolate come nella v16, perché i loro danni sono davvero salute e violenza.

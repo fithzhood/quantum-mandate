@@ -589,9 +589,27 @@ const AGE = {
 };
 // Relative risk of dying by age band, per cause.
 const DEATH_PROFILE = {
-  disease: { y: 0.6, a: 0.5, o: 4 },
+  disease: { y: 0.6, a: 0.4, o: 6 },
   hunger: { y: 3, a: 0.5, o: 1.5 },
-  violence: { y: 0.6, a: 1.6, o: 0.5 }
+  violence: { y: 0.6, a: 1.6, o: 0.5 },
+  disaster: { y: 1.1, a: 0.8, o: 1.6 }      // floods, storms, fires: the ones who cannot get away
+};
+// Deaths an event causes if it expires, per million inhabitants (before the region's frailty),
+// and what kills. Events that only hurt the economy, trust or politics kill nobody.
+const EVENT_DEATHS = {
+  epidemic: { rate: 150, mix: { disease: 1 } },
+  famine: { rate: 200, mix: { hunger: 0.7, disease: 0.3 } },
+  drought: { rate: 25, mix: { hunger: 0.8, disease: 0.2 } },
+  heatwave: { rate: 80, mix: { disease: 1 } },
+  hurricane: { rate: 15, mix: { disaster: 0.7, disease: 0.3 } },
+  flood: { rate: 12, mix: { disaster: 0.6, disease: 0.4 } },
+  wildfire: { rate: 3, mix: { disaster: 1 } },
+  gridCollapse: { rate: 6, mix: { disease: 1 } },
+  coup: { rate: 15, mix: { violence: 1 } },
+  border: { rate: 8, mix: { violence: 1 } },
+  sectarian: { rate: 25, mix: { violence: 1 } },
+  breadRiot: { rate: 3, mix: { violence: 1 } },
+  invasion: { rate: 150, mix: { violence: 0.7, hunger: 0.15, disease: 0.15 } }
 };
 
 // x, y: tile position on the cartogram grid. pop: millions (plausible, not real data).
