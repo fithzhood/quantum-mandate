@@ -95,6 +95,16 @@ button { font: inherit; color: inherit; }
 .year { font-size: .78rem; color: var(--muted); white-space: nowrap; }
 .year.warn { color: var(--warn); }
 #regen.bad { color: #f2a59e; }
+.trust { display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: baseline; margin-left: auto; }
+.trust .compute-amt { white-space: nowrap; }
+#trust { color: var(--warn); }
+#trust.ok { color: var(--good); }
+.trust-mini { display: none; }
+.trust-trend { font-size: .78rem; margin-left: 6px; color: var(--muted); }
+.trust-trend.up { color: var(--good, #8fd694); }
+.trust-trend.down { color: #f2a59e; }
+.trust-sub { grid-column: 1 / -1; font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.end-cond { color: var(--muted); font-size: .9rem; line-height: 1.5; margin: 10px 0 4px; }
 .banner { grid-area: banner; }
 .map-wrap { grid-area: map; display: flex; flex-direction: column; min-height: 0; padding: 10px 12px 6px; }
 .tabs { grid-area: tabs; display: flex; background: var(--panel); padding: 6px 8px 0; gap: 4px; }
@@ -109,7 +119,7 @@ body[data-tab="world"] .pane-region { display: none; }
 .date { font-size: 1.05rem; white-space: nowrap; }
 .paused-badge { font-size: .78rem; color: var(--warn); white-space: nowrap; }
 .speed { display: flex; gap: 2px; background: var(--bg); border-radius: 12px; padding: 2px; }
-.compute { display: flex; align-items: baseline; gap: 8px; margin-left: auto; white-space: nowrap; }
+.compute { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
 .compute-label { color: var(--muted); font-size: .85rem; }
 .compute-val { font-size: 1.15rem; color: var(--accent); min-width: 3ch; text-align: right; }
 .compute-cap { font-size: .8rem; color: var(--muted); margin-left: 2px; }
@@ -412,8 +422,12 @@ body[data-tab="world"] .pane-region { display: none; }
   }
   .topbar { gap: 6px; padding: 4px 6px; }
   .clock { min-width: 0; flex-direction: column; gap: 0; align-items: flex-start; }
-  .date { font-size: .9rem; }
+  .date { font-size: .84rem; }
   .year { font-size: .68rem; }
+  .trust { display: none; }
+  .trust-mini { display: block; font-size: .7rem; color: var(--warn); }
+  .trust-mini.ok { color: var(--good); }
+  .compute { margin-left: auto; }
   .paused-badge { font-size: .7rem; }
   .compute { flex-direction: column; align-items: flex-end; gap: 0; }
   .compute-label { display: none; }
@@ -465,3 +479,9 @@ body[data-tab="world"] .pane-region { display: none; }
 }
 @keyframes rmFade { from { opacity: .45; } to { opacity: 1; } }
 @keyframes rmIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* the narrowest phones: the date must not be cut, so the speed group gives up a little room */
+@media (max-width: 379px) {
+  .speed { gap: 0; padding: 2px; }
+  .speed .icon-btn { width: 40px; min-width: 40px; }
+}

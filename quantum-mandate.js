@@ -110,11 +110,11 @@ const CONFIG = {
   dcReopen: 0.5,               // reopening a closed data centre: half the cost, no fear
 
   // forecast
-  forecastBlur: 0.25,
+  forecastBlur: 0.12,
   waryBlur: 1.4,
   scanResidual: 0.05,
-  scanCost: 8,
-  scanCostGlobal: 20,
+  scanCost: 3,
+  scanCostGlobal: 10,
 
   // events
   eventChance: 0.04,
@@ -142,6 +142,8 @@ const CONFIG = {
   techChance: 0.00002,
   techHub: 1,                  // a research hub multiplies its region's science by 1 + techHub
   fusionRenewables: 6,         // renewable levels in the world before fusion can happen
+  fusionDecline: 0.25,         // once fusion has arrived, the climate declines at this share of the usual rate
+  trustTrendDays: 90,          // the top bar compares world trust with this many days ago
 
   // ---- v11: a world that does not stand still
   eventRamp: 0.6,              // the event chance grows by this share over the mandate
@@ -443,6 +445,11 @@ function tickDay(state) {
   const cap = computeCap(state);
   if (state.compute < cap) state.compute = Math.min(cap, state.compute + regenRate(state));
   updateIdle(state, cap);
+  if (state.day % 10 === 0) {
+    if (!Array.isArray(state.trustLog)) state.trustLog = [];
+    state.trustLog.push(Math.round(worldAverages(state, true).trust * 1000) / 1000);
+    if (state.trustLog.length > 12) state.trustLog.shift();
+  }
   const hate = worldAverages(state, true).hate;
   if (hate > state.stats.peakHate) state.stats.peakHate = hate;
   state.day += 1;
@@ -499,7 +506,7 @@ function driftIndicators(state) {
     }
     WELFARE.forEach(k => { r[k] = clamp01(r[k]); r.base[k] = clamp01(r.base[k]); });
   });
-  state.climate = clamp01(state.climate - CONFIG.climateDecline);
+  state.climate = clamp01(state.climate - CONFIG.climateDecline * (state.fusionDay != null ? CONFIG.fusionDecline : 1));
 }
 
 function updateFeelings(state) {
@@ -679,7 +686,7 @@ function drawEvent(state) {
   EVENTS.forEach(def => {
     if (def.scope === 'crisis') return;
     if (def.scope === 'global') {
-      if (def.id === 'fusion' && !state.fusionReady) return;
+      if (def.id === 'fusion' && (!state.fusionReady || state.fusionDay != null)) return;
       const w = eventWeight(def, eventVars(state, world)) * CONFIG.globalEventWeight;
       if (w > 0) { cands.push({ def: def, id: null, w: w }); total += w; }
       return;
@@ -701,6 +708,7 @@ function drawEvent(state) {
 
 function spawnEvent(state, def, regionId) {
   if (def.scope === 'global') {
+    if (def.id === 'fusion') state.fusionDay = state.day;
     if (def.arrive) {
       REGION_IDS.forEach(id => applyDeltas(state, id, def.arrive, hitMult(id), true));
       if (def.arrive.climate) state.climate = clamp01(state.climate + def.arrive.climate);
@@ -2189,6 +2197,7 @@ function feedText(entry) {
     if (v.mode) v.mode = t('mode.' + v.mode).toLowerCase();
     if (v.tech && TECH[v.tech]) { v.effect = techEffect(TECH[v.tech]); v.tech = tx(TECH[v.tech].name); }
     if (v.d != null) v.dd = t('unit.days', { n: v.d });
+    if (entry.key === 'feed.refuseStreak' && v.a != null) v.r = pctRange(v.a / 100, v.b / 100);
     const nm = x => (REGION[x] ? tx(REGION[x].name) : x);
     if (v.sideA) v.a = v.sideA.map(nm).join(', ');
     if (v.sideB) v.b = v.sideB.map(nm).join(', ');
@@ -2606,6 +2615,11 @@ function renderRegionPane() {
   updateLeft(ui.panes.regionLeft);
 }
 
+function pctRange(a, b) {
+  const x = fmtPct(a), y = fmtPct(b);
+  return x === y ? t('pct.about', { a: x }) : t('pct.between', { a: x, b: y });
+}
+
 function refusalNote(id) {
   const r = game.regions[id];
   const rec = recentRefusals(r, game.day);
@@ -2613,7 +2627,7 @@ function refusalNote(id) {
   const rg = orderRange(game, id);
   return '<p class="refusals">' + esc(t('region.refusals', { m: CONFIG.refuseWindow,
     o: rec.filter(x => x.mode === 'order').length, c: rec.filter(x => x.mode === 'advice').length,
-    a: fmtPct(rg[0]), b: fmtPct(rg[1]) })) + '</p>';
+    r: pctRange(rg[0], rg[1]) })) + '</p>';
 }
 
 function levelMarks(L, max) {
@@ -2638,7 +2652,7 @@ function structSection(r) {
 function eventRow(ev) {
   const def = EVENT[ev.eventId];
   return '<li><button class="evrow" data-event="' + ev.uid + '"><span class="evdot" style="--pc:' + def.color + '"></span>' +
-    '<span class="evname">' + esc(tx(def.name)) + (ui.tab === 'events' || !ui.selected || ev.regionId !== ui.selected ? '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' : '') + '</span>' +
+    '<span class="evname">' + esc(tx(def.name)) + '<small>' + esc(tx(REGION[ev.regionId].name)) + '</small>' + '</span>' +
     '<span class="evleft num" data-left="' + ev.uid + '"></span></button></li>';
 }
 
@@ -2744,7 +2758,7 @@ function renderWorldPane() {
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
   x.bad.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], false), 0);
-  x.fusion.textContent = game.fusionReady ? t('world.fusionReady2') : t('world.fusionLine2', { a: worldLevels(game, 'renewables'), b: CONFIG.fusionRenewables });
+  x.fusion.textContent = game.fusionDay != null ? t('world.fusionDone', { date: fmtDate(game.fusionDay), n: Math.round(1 / CONFIG.fusionDecline) }) : game.fusionReady ? t('world.fusionReady2') : t('world.fusionLine2', { a: worldLevels(game, 'renewables'), b: CONFIG.fusionRenewables });
   x.tech.textContent = t('world.techLine', { a: game.tech.length, b: DISCOVERIES.length });
   const tk = lang + game.tech.length;
   if (x.techList.dataset.k !== tk) {
@@ -2839,6 +2853,21 @@ function renderTop() {
   yr.classList.toggle('warn', left <= 365);
   $('#mandate-fill').style.transform = 'scaleX(' + Math.min(1, game.day / CONFIG.totalDays).toFixed(4) + ')';
   setNum($('#compute'), game.compute);
+  const tr = worldAverages(game, true).trust;
+  setNum($('#trust'), tr * 100);
+  const need = CONFIG.epilogue.trustHigh;
+  $('#trust').classList.toggle('ok', tr >= need);
+  const tl = game.trustLog || [];
+  const back = tl.length > CONFIG.trustTrendDays / 10 ? tl[tl.length - 1 - CONFIG.trustTrendDays / 10] : tl[0];
+  const dv = back == null ? 0 : Math.round(tr * 100) - Math.round(back * 100);
+  $('#trust-sub').textContent = tr >= need ? t('top.trustOk', { n: fmtPct(need) }) : t('top.trustNeed', { n: fmtPct(need) });
+  const trend = $('#trust-trend');
+  trend.textContent = dv > 0 ? '+' + dv : dv < 0 ? '\u2212' + (-dv) : '';
+  trend.className = 'num trust-trend ' + (dv > 0 ? 'up' : dv < 0 ? 'down' : '');
+  trend.title = t('top.trustTrend', { n: CONFIG.trustTrendDays });
+  const mini = $('#trust-mini');
+  mini.textContent = t('top.trustMini', { n: Math.round(tr * 100), g: Math.round(need * 100) }) + (trend.textContent ? ' ' + trend.textContent : '');
+  mini.classList.toggle('ok', tr >= need);
   const cap = computeCap(game);
   $('#compute-cap').textContent = '/' + fmtInt(cap);
   const full = game.compute >= cap;
@@ -2891,6 +2920,11 @@ function renderTick() {
   renderRegionPane();
   renderWorldPane();
   renderEventsPane();
+  if (ui.card) {
+    const left = $('[data-cardleft]');
+    const ev = ui.card.uid != null && game.events.find(e => e.uid === ui.card.uid);
+    if (left && ev) left.textContent = t('events.left', { n: ev.deadline - game.day });
+  }
 }
 
 // ------------------------------------------------------------ selection
@@ -3041,9 +3075,13 @@ function renderSheet() {
        t('act.dcFear', { a: fmtPct(C.dcFear + (s.mode === 'direct' ? C.dcFearDirect : 0)), b: fmtPct(C.dcWorldFear) })])
     : deltaList(f.effects);
   const sides = [];
+  const wTrust = worldAverages(game, true).trust;
   if (f.side) {
     sides.push(t('act.sideHere', { list: joinList(deltaList(f.side)) }));
-    sides.push(t('act.sideWorld', { list: joinList(deltaList({ trust: -C.directTrustWorld })) }));
+    sides.push(t('act.sideWorld2', { list: joinList(deltaList({ trust: -C.directTrustWorld })), a: fmtPct(wTrust), b: fmtPct(Math.max(0, wTrust - C.directTrustWorld)), g: fmtPct(C.epilogue.trustHigh) }));
+  }
+  if (isWorld && s.mode === 'advice' && f.n) {
+    sides.push(t('act.worldRefusals', { n: Math.round(f.n * (1 - f.exact)), m: f.n, p: fmtPct(C.adviceNag), d: C.refuseWindow }));
   }
   const blockedMsg = f.blocked ? t(f.blocked.key, f.blocked.vars) : '';
   const modes = puppet && p.id !== 'puppet' ? ['puppet'] : MODES;
@@ -3356,6 +3394,7 @@ function renderCard() {
     if (ev) lines.push('<p class="small"><strong>' + esc(t('events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
+    if (!ev && !regionId && def.scope === 'global') lines.push('<p class="note small">' + esc(t(def.good ? 'events.globalGood' : 'events.globalNote')) + '</p>');
     body.innerHTML =
       artBlock('event-' + def.id) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
@@ -3407,7 +3446,9 @@ function renderEnd(e, stats, review) {
     '<p class="end-text">' + esc(tx(ep.text)) + '</p>' +
     '<h3>' + esc(t('end.objectives')) + '</h3><div class="bars end-bars">' +
     keys.map((k, i) => '<div class="ind stage" style="--i:' + i + '" data-bar="' + k + '"><span class="ind-label">' + esc(t('score.' + k)) + '</span>' +
-      '<span class="ind-track"><span class="ind-fill"></span></span><span class="ind-num num">0</span></div>').join('') + '</div>' +
+      '<span class="ind-track"><span class="ind-fill"></span></span><span class="ind-num num">' + Math.round(e.scores[k] * 100) + '</span></div>').join('') + '</div>' +
+    '<p class="end-cond num">' + esc(t('end.avgLine', { a: Math.round(e.scores.avg * 100), g: fmtPct(CONFIG.epilogue.golden) })) + '<br>' +
+    esc(t('end.trustLine', { a: fmtPct(e.trust || 0), g: fmtPct(CONFIG.epilogue.trustHigh), f: fmtPct(e.fear || 0), h: fmtPct(CONFIG.epilogue.fearHigh) })) + '</p>' +
     '<h3>' + esc(t('end.record')) + '</h3><dl class="facts">' +
     '<dt>' + esc(t('end.days')) + '</dt><dd class="num">' + fmtInt(e.day) + '</dd>' +
     '<dt>' + esc(t('end.actions')) + '</dt><dd class="num">' + fmtInt(stats.actions || 0) + '</dd>' +
@@ -3430,9 +3471,7 @@ function renderEnd(e, stats, review) {
     b.fill.style.transform = 'scaleX(0)';
     setTimeout(() => {
       b.fill.style.transform = 'scaleX(' + e.scores[k].toFixed(3) + ')';
-      b.num._v = 0;
-      setNum(b.num, e.scores[k] * 100);
-    }, ui.reduced ? 0 : 700 + i * 380);
+    }, ui.reduced ? 0 : 400 + i * 60);
   });
 }
 
@@ -3660,6 +3699,7 @@ const QM = {
     emit(game, { type: 'crisis', eventId: 'cult', regionId: id });
     renderTick(); drainFx();
   },
+  fusion: function () { game.fusionReady = true; spawnEvent(game, EVENT.fusion, null); renderTick(); drainFx(); },
   idle: function (n) { for (let i = 0; i < n; i++) { game.compute = computeCap(game); tickDay(game); } renderTick(); drainFx(); },
   conquer: function (a, b) { const w = startWar(game, [a], [b]); if (w) conquer(game, w, 'a'); renderTick(); drainFx(); }
 };

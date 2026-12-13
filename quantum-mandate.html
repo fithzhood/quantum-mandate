@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0e151c">
 <meta http-equiv="Cache-Control" content="no-store">
 <title>Quantum Mandate</title>
-<link rel="stylesheet" href="quantum-mandate.css?v=13">
+<link rel="stylesheet" href="quantum-mandate.css?v=14">
 </head>
 <body data-screen="title" data-tab="region">
 
@@ -45,10 +45,16 @@
       <button id="btn-speed1" class="icon-btn num" data-i18n-aria="top.speed1">1&times;</button>
       <button id="btn-speed7" class="icon-btn num" data-i18n-aria="top.speed7">7&times;</button>
     </div>
+    <div class="trust">
+      <span class="compute-label" data-i18n="top.trust"></span>
+      <span class="compute-amt"><span id="trust" class="num compute-val trust-val">0</span><span id="trust-trend" class="num trust-trend"></span></span>
+      <span id="trust-sub" class="trust-sub"></span>
+    </div>
     <div class="compute">
       <span class="compute-label" data-i18n="top.compute"></span>
       <span class="compute-amt"><span id="compute" class="num compute-val">0</span><span id="compute-cap" class="num compute-cap"></span></span>
       <span id="regen" class="num regen"></span>
+      <span id="trust-mini" class="num trust-mini"></span>
     </div>
     <button id="btn-settings" class="icon-btn" data-i18n-aria="top.settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
@@ -85,9 +91,9 @@
 <div id="modal" class="modal" hidden><div id="modal-body" class="panel" role="dialog" aria-modal="true"></div></div>
 <div id="edge" class="edge" aria-hidden="true"></div>
 
-<script src="assets/img/art-manifest.js?v=13"></script>
-<script src="quantum-mandate-map.js?v=13"></script>
-<script src="quantum-mandate-data.js?v=13"></script>
-<script src="quantum-mandate.js?v=13"></script>
+<script src="assets/img/art-manifest.js?v=14"></script>
+<script src="quantum-mandate-map.js?v=14"></script>
+<script src="quantum-mandate-data.js?v=14"></script>
+<script src="quantum-mandate.js?v=14"></script>
 </body>
 </html>

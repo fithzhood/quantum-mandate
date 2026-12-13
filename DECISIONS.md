@@ -102,3 +102,20 @@ Le richieste dopo la seconda partita alla cieca: gli ordini si usavano poco, il 
 - **Fine del mandato.** In alto, accanto alla data, compare "anno N di 25", oppure "mancano N giorni" nell'ultimo anno, in arancione. Una linea sottile lungo il fondo della barra mostra quanto mandato è passato.
 - **Plurale dei giorni.** La fine della pandemia diceva "in 1 giorni". Ora il feed usa `unit.days`.
 - **Esiti.** Le strategie simulate non cambiano finale. `none` chiude 3 data center in 25 anni, mentre chi gioca davvero non ne chiude nessuno.
+
+## v14: quello che il secondo playtest non riusciva a vedere (13 dicembre 2026)
+
+- **Fiducia mondiale in vista.** In alto, accanto al calcolo, compaiono la fiducia mondiale (arancione sotto 50, verde da 50 in su), la variazione rispetto a 90 giorni prima e la soglia dell'Età dell'oro. Sul telefono diventa una riga sotto il calcolo: «fiducia 40/50». La storia è in `state.trustLog`: un campione ogni 10 giorni, gli ultimi 12.
+- **Costo globale nell'anteprima.**
+  - L'azione diretta dice come cambia la fiducia mondiale («da 40 a 39») e quanto serve per l'Età dell'oro.
+  - Un consiglio al mondo dice quante regioni lo ignoreranno e che ogni rifiuto rende più difficile il prossimo consiglio in quella regione.
+- **La fusione resta.** Prima era un evento globale ripetibile, che dava solo +3 di clima una tantum. Così il clima tornava a scendere come prima, ed è per questo che il playtest l'ha visto riscendere da 60 a 51. Ora arriva una volta sola (`state.fusionDay`) e da allora il clima cala a un quarto della velocità (`fusionDecline`). La scheda Mondo dice quando è arrivata e non scrive più «possibile».
+- **Giorni della carta.** La carta aperta aggiorna i giorni rimasti a ogni tick, invece di fermarsi a quelli dell'apertura.
+- **Lista degli eventi aperti.** Sotto la mappa mostra sempre il nome della regione, anche quella selezionata.
+- **Forchette che coincidono.** «Tra il 2% e il 2%» diventa «circa il 2%».
+- **Eventi globali.** La carta dice che l'evento è già successo e che non c'è niente da chiudere.
+- **Finale.**
+  - I numeri compaiono subito con i valori veri e le barre si riempiono quasi insieme.
+  - Sotto le barre ci sono la media dei cinque obiettivi, la fiducia e la paura, ciascuna con la soglia dell'Età dell'oro.
+- **Previsione.** La sfocatura scende da ±25 a ±12. La scansione costa 3 (10 sul mondo) invece di 8 (20).
+- **Esiti.** `mix` finisce 4 volte rinnovata, 1 inascoltata e 1 Età dell'oro; prima erano 3 rinnovate, 1 inascoltata, 1 oro e 1 a metà. Le altre strategie non cambiano.
