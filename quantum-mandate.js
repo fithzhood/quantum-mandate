@@ -3947,7 +3947,10 @@ function renderEventsPane() {
         esc(t('events.filter.' + v)) + (v === 'watch' && watchCount ? ' <span class="num">' + watchCount + '</span>' : '') + '</button>').join('') + '</div></div>' +
       (feedList.length ? '<ol class="feed">' + feedRuns(feedList).map(x => feedRow(x.f, x.n)).join('') + '</ol>'
         : '<p class="empty small">' + esc(t(ui.feedFilter === 'watch' ? 'events.watchEmpty' : ui.feedFilter === 'crisis' ? 'events.crisisEmpty' : 'events.feedEmpty')) + '</p>') + '</div></div>';
-    ui.panes.eventsLeft = $$('[data-left]', el);
+    const list = game.events.length || game.wars.length || game.pandemic || game.venture ? '<ul class="evlist">' + ventureRow() + crisisRows() + game.events.slice().sort((a, b) => a.deadline - b.deadline).map(eventRow).join('') + '</ul>'
+      : '<p class="empty small">' + esc(t('events.none')) + '</p>';
+    $('#pane-evside').innerHTML = '<h3>' + esc(t('events.open')) + '</h3>' + list;
+    ui.panes.eventsLeft = $$('[data-left]', el).concat($$('[data-left]', $('#pane-evside')));
   }
   updateLeft(ui.panes.eventsLeft);
 }

@@ -321,3 +321,7 @@ Richiesta di Luca: la chiusura deve arrivare come evento, con la possibilità di
   - Clero al potere, 20%: dove una fede è almeno il 60% e le sue guide ti sono ostili (sotto 40), arriva la teocrazia.
   - Misura in un mondo tenuto curato per 10 anni: in media circa 3 cambi lenti per partita, più quelli violenti.
 - Le fedi erano uno sfogo facile per il calcolo fermo. Ora: ogni iniziativa sulla stessa fede nell'ultimo anno fa costare la prossima il 60% in più e la rende 1/(1+n) volte; ogni guadagno per una fede toglie la metà a ciascuna delle altre (gelosia). Tre opere di fila sul Cristianesimo: +3, +1,5, +1, e ogni volta le altre fedi scendono.
+
+## v35: scheda Eventi anche su schermo largo
+
+- Su schermo largo gli eventi aperti stavano solo nel riquadro in basso a sinistra, che la carta aperta copre: sembravano spariti. Ora c'è una terza scheda "Eventi" (con il contatore) accanto a Regione e Mondo, che mostra gli eventi aperti nella colonna di destra (#pane-evside). Il riquadro in basso resta. Sul telefono non cambia niente.
