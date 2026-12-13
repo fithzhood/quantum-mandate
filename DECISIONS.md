@@ -432,3 +432,15 @@ Alla domanda "cosa cambieresti" il bot ha indicato tre punti; valutati e fatti t
 - Sulla carta di una crisi, le probabilità qui: "Qui, con Aiuti alimentari: consiglio 26–50%, imposizione 100%", con la prima risposta che si può consigliare.
 - Avviso sulla conferma (gli importa molto): "Mentre agisci (9 giorni) scadono: Alluvione (Stati Uniti) fra 5 g, circa 2.900 morti", per le crisi con morti che scadono prima della fine e che l'azione non chiude. Nasce dall'alluvione di Miramar persa mentre imponeva altrove; con il lutto quell'errore pesa di più. Meglio prima che un riepilogo dopo.
 - Pulsanti spenti spiegati (gli importa abbastanza): sotto le modalità una riga dice quali non valgono per quella politica ("Dialogo con le fedi: non si impone, si può solo chiedere") o che la regione è scollegata.
+
+## v52: correzione
+
+La riga nuova della v51 sulla carta delle crisi ("Qui, con ...") usava la chiave di testo `card.odds`, che esisteva già per la probabilità di vittoria dei candidati: le carte elettorali mostravano il segnaposto con le graffe. Rinominata in `card.hereOdds`. Trovato dal bot. Controllo fatto su tutte le chiavi: l'unica definita in due file è `act.useRigged`, sostituzione voluta.
+
+## v53: le schede della mappa
+
+Dalla rassegna delle schede fatta dal bot.
+- La mappa colora la distanza reale fra le regioni collegate: la peggiore all'estremo scuro, la migliore a quello chiaro, mai meno di 30 punti di ampiezza (`CONFIG.mapMinSpan`). Prima la scala andava da 0 a 100 fissa, e in Felicità il mondo intero (53-79) era arancione. Il prezzo è che i colori sono relativi: per questo la legenda ora scrive i due numeri agli estremi ("peggio 42 … 73 meglio"), e sulle caselle restano i valori veri.
+- Accanto alla legenda, la media del mondo per quella scheda, "media per abitanti". Sulla fiducia in alto, un title che dice che è pesata per abitanti: il bot non capiva perché 63 se quasi tutte le regioni stanno fra 42 e 61.
+- Inflazione: il bot non la usava perché "nessuna scelta la muove". Controllato: "Alzare i tassi" la toglie di 18 punti, ma sotto 30 non fa danno, e nel suo mondo sta fra 13 e 24: ignorarla era giusto. Mancava che la soglia fosse scritta: nella scheda Inflazione, "sopra 30 toglie cibo, felicità e pace".
+- Paura sempre a zero: dipende dal suo stile (non impone quasi mai). Nessun cambio.

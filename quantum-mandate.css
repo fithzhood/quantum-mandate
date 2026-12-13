@@ -146,6 +146,7 @@ body[data-tab="events"] .pane-region { display: none; }
   background: transparent; border: 1px solid var(--line); color: var(--muted); font-size: .88rem;
 }
 .chip[aria-pressed="true"] { background: var(--panel2); color: var(--text); border-color: var(--accent); }
+.legend b { font-weight: 600; color: var(--text); }
 .legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .75rem; margin-left: 8px; flex: none; }
 .legend-ramp {
   width: 64px; height: 8px; border-radius: 4px;

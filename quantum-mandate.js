@@ -213,6 +213,7 @@ const CONFIG = {
   // deaths: share of a region's people killed by one whole unit of lost health, added hunger,
   // or lost peace in armed conflict; then scaled by how frail the region's health already is
   deaths: { health: 0.002, hunger: 0.0015, violence: 0.0025, frailBase: 1.4, frailMin: 0.5, frailMax: 1.3 },         // once fusion has arrived, the climate declines at this share of the usual rate
+  mapMinSpan: 0.3,             // the map colours the regions' real spread, never narrower than this
   trustTrendDays: 90,          // the top bar compares world trust with this many days ago
 
   // ---- v11: a world that does not stand still
@@ -3472,15 +3473,32 @@ function sizeMarkers() {
   svg.classList.toggle('compact', ppu < 0.55);
 }
 
+// The map colours the spread that is there now: the worst connected region at the dark end, the best at
+// the light end, never less than CONFIG.mapMinSpan apart. The legend says the two numbers.
+function mapRange(layer) {
+  const gs = REGION_IDS.filter(id => game.regions[id].connected).map(id => goodness(layer, shown(game, id)[layer]));
+  if (!gs.length) return [0, 1];
+  let lo = Math.min.apply(null, gs), hi = Math.max.apply(null, gs);
+  const span = CONFIG.mapMinSpan;
+  if (hi - lo < span) {
+    const m = (lo + hi) / 2; lo = m - span / 2; hi = m + span / 2;
+    if (lo < 0) { hi -= lo; lo = 0; }
+    if (hi > 1) { lo -= hi - 1; hi = 1; }
+  }
+  return [lo, hi];
+}
+function mapShade(g, rg) { return Math.max(0, Math.min(0.999, (g - rg[0]) / (rg[1] - rg[0]))); }
+
 function renderMap() {
   if (!game) return;
   const layer = ui.layer;
+  const rg = mapRange(layer);
   REGION_IDS.forEach(id => {
     const tl = ui.tiles[id];
     if (!tl) return;
     const r = game.regions[id];
     const v = shown(game, id)[layer];
-    const g = goodness(layer, v);
+    const g = mapShade(goodness(layer, v), rg);
     const color = r.connected ? scaleColor(g) : 'url(#hatch)';
     if (color !== tl.color) { tl.body.style.fill = color; tl.color = color; }
     const own = ownerOf(game, id);
@@ -3583,13 +3601,19 @@ function pulseRegion(regionId) {
 
 function renderLayers() {
   const box = $('#layers');
-  const key = lang + ui.layer;
+  const rg = game ? mapRange(ui.layer) : [0, 1];
+  const inv = !!BAD_KEYS[ui.layer];
+  const val = g => fmtPct(inv ? 1 - g : g);
+  const avg = game ? fmtPct(worldAverages(game, true)[ui.layer]) : '';
+  const key = lang + ui.layer + val(rg[0]) + val(rg[1]) + avg;
   if (ui.keys.layers === key) return;
   ui.keys.layers = key;
   box.innerHTML = LAYERS.map(l =>
     '<button class="chip" data-layer="' + l.id + '" aria-pressed="' + (ui.layer === l.id) + '">' + esc(t('layer.' + l.id)) + '</button>').join('') +
-    '<span class="legend" aria-hidden="true"><span>' + esc(t('scale.bad')) + '</span><span class="legend-ramp"></span><span>' + esc(t('scale.good')) + '</span></span>' +
-    (LAYERS.find(l => l.id === ui.layer).invert ? '<span class="layer-note">' + esc(t('scale.lower')) + '</span>' : '');
+    '<span class="legend" aria-hidden="true"><span>' + esc(t('scale.bad')) + ' <b class="num">' + val(rg[0]) + '</b></span><span class="legend-ramp"></span><span><b class="num">' + val(rg[1]) + '</b> ' + esc(t('scale.good')) + '</span></span>' +
+    (LAYERS.find(l => l.id === ui.layer).invert ? '<span class="layer-note">' + esc(t('scale.lower')) + '</span>' : '') +
+    (game ? '<span class="layer-note">' + esc(t('scale.avg', { n: avg })) + '</span>' : '') +
+    (ui.layer === 'inflation' ? '<span class="layer-note">' + esc(t('scale.inflPain', { n: fmtPct(CONFIG.inflation.pain) })) + '</span>' : '');
 }
 
 // ------------------------------------------------------------ panes
@@ -4142,6 +4166,7 @@ function renderTop() {
   setNum($('#compute'), game.compute);
   const tr = worldAverages(game, true).trust;
   setNum($('#trust'), tr * 100);
+  $('.trust').title = t('top.trustAvg');
   const need = CONFIG.epilogue.trustHigh;
   $('#trust').classList.toggle('ok', tr >= need);
   const tl = game.trustLog || [];
@@ -4608,7 +4633,7 @@ function cardOdds(ev) {
   const adv = f.blur === 0 ? t('act.exact', { a: fmtPct(f.exact) }) : t('act.range', { a: fmtPct(f.lo), b: fmtPct(f.hi) });
   const canDirect = sheetModes(o, POLICY[pid]).indexOf('direct') >= 0;
   const dir = t('act.exact', { a: fmtPct(isFinite(game.directOdds) ? game.directOdds : 1) });
-  return '<p class="small">' + esc(t(canDirect ? 'card.odds' : 'card.oddsAdvice', { policy: tx(POLICY[pid].name), a: adv, b: dir })) + '</p>';
+  return '<p class="small">' + esc(t(canDirect ? 'card.hereOdds' : 'card.hereOddsAdvice', { policy: tx(POLICY[pid].name), a: adv, b: dir })) + '</p>';
 }
 
 function confirmSheet() {
