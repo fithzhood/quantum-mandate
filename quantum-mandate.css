@@ -626,3 +626,11 @@ details.fold .traits { margin-top: 6px; }
 #pane-world .amb-row { justify-content: flex-start; margin: 4px 0 8px; }
 .amb-now { color: var(--text); }
 .end-amb { color: var(--text); margin: 4px 0 18px; }
+
+/* v71: the alliance card, two faces side by side */
+.ally-faces { display: flex; justify-content: center; gap: 18px; margin: 12px 0 6px; }
+.ally-faces.apart { gap: 44px; }
+.ally-face { display: grid; justify-items: center; gap: 4px; text-align: center; max-width: 46%; }
+.portrait.ally-pic { width: 104px; height: 104px; border-radius: 10px; margin-bottom: 4px; }
+.ally-faces.apart .portrait.ally-pic { filter: saturate(.55); }
+@media (max-width: 899px) { .portrait.ally-pic { width: 88px; height: 88px; } }

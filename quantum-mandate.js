@@ -4946,7 +4946,7 @@ const STICKY_CARDS = ['cult', 'dcClosed'];
 // event born during a long action is never lost under the next one
 function sameCard(a, b) {
   if (a.uid || b.uid) return a.uid === b.uid;
-  return a.eventId === b.eventId && (a.regionId || null) === (b.regionId || null) && !!a.venture === !!b.venture && a.id === b.id;
+  return a.eventId === b.eventId && (a.regionId || null) === (b.regionId || null) && !!a.venture === !!b.venture && a.id === b.id && !!a.followup === !!b.followup;
 }
 function showCard(card, auto) {
   if (!ui.cardQueue) ui.cardQueue = [];
@@ -5056,6 +5056,48 @@ function crisisLines(c) {
 function ventureDeltas(per) {
   return joinList(deltaList(per));
 }
+function allyFaceHtml(f, o) {
+  const label = !f ? t('ally.noLeader') : f.ai ? t('ally.ai') : leaderLabel(f, true) + (f.puppet ? ', ' + t('ally.puppet') : '');
+  return '<div class="ally-face">' + (f && !f.ai ? portrait(f, 'ally-pic') : '<span class="portrait ally-pic none" aria-hidden="true"></span>') +
+    '<strong>' + esc(tx(REGION[o].name)) + '</strong><span class="small muted">' + esc(label) + '</span></div>';
+}
+function renderAllyCard(c) {
+  const body = $('#card-body');
+  const key = [lang, 'ally', c.kind, c.a, c.b].join('|');
+  $('#card').classList.remove('wide');
+  if (body.getAttribute('data-key') !== key) {
+    body.setAttribute('data-key', key);
+    const fk = { form: 'feed.allyForm', break: 'feed.allyBreak', union: 'feed.allyUnion' }[c.kind];
+    const line = feedText({ key: fk, vars: c.kind === 'union' ? { region: c.a, target: c.b } : { region: c.a, target: c.b, cause: c.cause } });
+    body.innerHTML = '<div class="card-text"><h3>' + esc(t('ally.' + c.kind)) + '</h3>' +
+      '<div class="ally-faces' + (c.kind === 'break' ? ' apart' : '') + '">' + allyFaceHtml(c.fa, c.a) + allyFaceHtml(c.fb, c.b) + '</div>' +
+      '<p>' + esc(line) + '</p>' +
+      '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button></div>' +
+      '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
+  }
+  renderCardPause();
+}
+
+function renderFollowupCard(c) {
+  const body = $('#card-body');
+  const def = EVENT[c.eventId];
+  const key = [lang, 'follow', c.eventId, c.regionId, c.hit].join('|');
+  $('#card').classList.remove('wide');
+  if (body.getAttribute('data-key') !== key) {
+    body.setAttribute('data-key', key);
+    const ago = c.made != null ? t('follow.ago', { n: fmtInt(game.day - c.made) }) : '';
+    body.innerHTML = artBlock('event-' + c.eventId) +
+      '<div class="card-text"><p class="card-where">' + esc(tx(REGION[c.regionId].name)) + '</p>' +
+      '<p class="small muted">' + esc(t('follow.kicker', { name: def ? tx(def.name) : '', ago: ago })) + '</p>' +
+      '<h3>' + esc(t('follow.' + c.why + (c.hit ? '.hit' : '.miss'))) + '</h3>' + (c.hit && c.dead >= 1 ? '<p class="warn">' + esc(t('follow.dead', { n: fmtDeaths(c.dead) })) + '</p>' : '') +
+      (c.prevented ? '<p class="small">' + esc(t(c.hit ? 'follow.prevented' : 'follow.preventedMiss', { fam: t('prev.' + c.prevented) })) + '</p>' : '') +
+      '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button></div>' +
+      '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
+    hydrateArt(body);
+  }
+  renderCardPause();
+}
+
 function renderVentureCard(c) {
   const body = $('#card-body');
   const v = game.venture;
@@ -5100,6 +5142,8 @@ function renderCard() {
   const c = ui.card;
   if (!c) return;
   if (c.venture) { renderVentureCard(c); return; }
+  if (c.followup) { renderFollowupCard(c); return; }
+  if (c.ally) { renderAllyCard(c); return; }
   const cdef = EVENT[c.eventId];
   if (cdef && cdef.scope === 'crisis') {
     const body = $('#card-body');
@@ -5319,6 +5363,15 @@ function drainFx() {
       if (e.eventId === 'dcClosed') { const f = game.feed.find(x => x.key === 'feed.dcClosed'); if (f) toast(feedText(f), 'bad'); }
     } else if (e.type === 'venture' || e.type === 'ventureEnd') {
       showCard(e.type === 'venture' ? { venture: true } : { venture: true, id: e.id, end: e.funded ? 'done' : 'fail' }, true);
+      if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
+    } else if (e.type === 'ally') {
+      pulseRegion(e.a); pulseRegion(e.b);
+      showCard(Object.assign({ ally: true, eventId: 'ally-' + e.kind, regionId: e.a, id: e.b }, e), true);
+      if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
+    } else if (e.type === 'followup') {
+      // v71: a risk taken at a fork comes due, one way or the other: it gets its own card
+      if (e.regionId) pulseRegion(e.regionId);
+      showCard(Object.assign({ followup: true }, e), true);
       if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
     } else if (e.type === 'idleWarn') {
       toast(t('feed.idleWarn'), 'bad');

@@ -251,16 +251,28 @@ function deathsFor(state, regionId, spec) {
   return out;
 }
 // v61: risks that come due later (a camp that turns violent, a famine, a general who tries alone)
+// v71: prevention counts for them too, when it is still active on the day they come due
+const RISK_PREVENT = { famine: 'famine', camp: 'epidemic' };
+function riskPrevented(state, regionId, why, day) {
+  const f = PREVENT_OF[RISK_PREVENT[why]], r = state.regions[regionId];
+  return f && r && r.prevent && r.prevent[f] > (day == null ? state.day : day) ? f : null;
+}
 function riskDaily(state) {
   if (!state.risks || !state.risks.length) return;
   state.risks = state.risks.filter(k => {
     if (state.day < k.day) return true;
-    if (rand(state) < k.p) {
+    const pv = riskPrevented(state, k.regionId, k.why), P = CHOICE_CONFIG.prevent;
+    if (rand(state) < k.p * (pv ? P.weight : 1)) {
       if (k.here) applyDeltas(state, k.regionId, k.here, 1, true);
       const d = deathsFor(state, k.regionId, k.deaths);
+      if (pv) { d.y *= P.deaths; d.a *= P.deaths; d.o *= P.deaths; d.n *= P.deaths; }
       if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, k.regionId, d.n); }
       log(state, 'feed.risk.' + k.why, { region: k.regionId, dead: Math.round(d.n) }, 'bad');
-    } else log(state, 'feed.riskPassed.' + k.why, { region: k.regionId }, 'good');
+      state.fx.push({ type: 'followup', regionId: k.regionId, eventId: k.eventId, why: k.why, hit: true, dead: Math.round(d.n), prevented: pv, made: k.made });
+    } else {
+      log(state, 'feed.riskPassed.' + k.why, { region: k.regionId }, 'good');
+      state.fx.push({ type: 'followup', regionId: k.regionId, eventId: k.eventId, why: k.why, hit: false, dead: 0, prevented: pv, made: k.made });
+    }
     return false;
   });
 }
@@ -278,7 +290,7 @@ function applyOption(state, ev, opt) {
   if (opt.faith) { const f = mainFaith(id); if (f && state.faith[f] != null) bumpFaith(state, f, opt.faith); }
   if (opt.deaths) { const d = deathsFor(state, id, opt.deaths); if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, id, d.n); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
   if (opt.gdp && typeof gdpStart === 'function') realmOf(state, o).forEach(x => { const r = state.regions[x]; if (!isFinite(r.gdp)) r.gdp = gdpStart(x); r.gdp *= 1 + opt.gdp; });
-  if (opt.risk) { if (!state.risks) state.risks = []; state.risks.push({ day: state.day + opt.risk.delay, regionId: id, eventId: ev.eventId, p: opt.risk.p, why: opt.risk.why, deaths: opt.risk.deaths, here: opt.risk.here || null }); }
+  if (opt.risk) { if (!state.risks) state.risks = []; state.risks.push({ day: state.day + opt.risk.delay, made: state.day, regionId: id, eventId: ev.eventId, p: opt.risk.p, why: opt.risk.why, deaths: opt.risk.deaths, here: opt.risk.here || null }); }
   if (opt.later) {
     const L = opt.later;
     const ids = L.everywhere ? REGION_IDS : [id];
@@ -371,10 +383,12 @@ function optionFx(state, ev, opt) {
   if (d && d.n >= 1) fx.push(t('choice.deaths', { n: fmtDeaths(d.n) }));
   if (opt.gdp) fx.push(t('choice.gdp', { n: fmtSigned(opt.gdp) }));
   if (opt.risk) {
-    const k = opt.risk, kd = deathsFor(state, ev.regionId, k.deaths), kl = [];
+    const k = opt.risk, kd = deathsFor(state, ev.regionId, k.deaths), kl = [], P = CHOICE_CONFIG.prevent;
+    const pv = riskPrevented(state, ev.regionId, k.why, state.day + k.delay);
     if (k.here) kl.push(joinList(deltaList(k.here)));
-    if (kd.n >= 1) kl.push(t('choice.deaths', { n: fmtDeaths(kd.n) }));
-    fx.push(t('choice.risk', { d: k.delay, p: fmtPct(k.p), what: t('choice.riskWhy.' + k.why), list: joinList(kl) }));
+    if (kd.n >= 1) kl.push(t('choice.deaths', { n: fmtDeaths(kd.n * (pv ? P.deaths : 1)) }));
+    fx.push(t('choice.risk', { d: k.delay, p: fmtPct(k.p * (pv ? P.weight : 1)), what: t('choice.riskWhy.' + k.why), list: joinList(kl) }) +
+      (pv ? ' ' + t('choice.riskPrev', { fam: t('prev.' + pv) }) : RISK_PREVENT[k.why] ? ' ' + t('choice.riskNoPrev', { fam: t('prev.' + PREVENT_OF[RISK_PREVENT[k.why]]) }) : ''));
   }
   if (opt.later && dl(opt.later.everywhere || opt.later.here).length) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
   if (opt.gamble) {
@@ -440,6 +454,16 @@ Object.assign(STRINGS.it, {
   'choice.deaths': 'circa {n} morti', 'choice.gamble': 'rischio del {p}%: {list}',
   'choice.gdp': 'PIL {n}% (l’economia si ferma)',
   'choice.risk': 'fra {d} giorni, rischio del {p}% che {what}: {list}',
+  'follow.kicker': 'Conseguenza del bivio «{name}»{ago}',
+  'follow.ago': ', di {n} giorni fa',
+  'follow.famine.hit': 'La carestia è arrivata', 'follow.famine.miss': 'La carestia non è arrivata',
+  'follow.camp.hit': 'Il campo è esploso', 'follow.camp.miss': 'Il campo ha retto',
+  'follow.general.hit': 'Il generale ci ha provato', 'follow.general.miss': 'Il generale è rimasto al suo posto',
+  'follow.prevented': 'La prevenzione {fam} ha dimezzato i morti.',
+  'follow.preventedMiss': 'La prevenzione {fam} la rendeva molto meno probabile.',
+  'follow.dead': 'Circa {n} morti.',
+  'choice.riskPrev': '(già ridotto dalla prevenzione {fam}, attiva fino ad allora)',
+  'choice.riskNoPrev': '(la prevenzione {fam}, se è attiva quel giorno, lo riduce)',
   'choice.riskWhy.camp': 'il campo diventi scontri ed epidemia', 'choice.riskWhy.famine': 'arrivi la carestia', 'choice.riskWhy.general': 'il generale ci provi da solo',
   'feed.risk.camp': '{region}: il campo profughi è diventato scontri ed epidemia, circa {dead} morti.',
   'feed.risk.famine': '{region}: senza semente è arrivata la carestia, circa {dead} morti.',
@@ -509,6 +533,16 @@ Object.assign(STRINGS.en, {
   'choice.deaths': 'about {n} deaths', 'choice.gamble': '{p}% risk: {list}',
   'choice.gdp': 'GDP {n}% (the economy stops)',
   'choice.risk': 'in {d} days, a {p}% risk that {what}: {list}',
+  'follow.kicker': 'Consequence of the choice “{name}”{ago}',
+  'follow.ago': ', {n} days ago',
+  'follow.famine.hit': 'The famine came', 'follow.famine.miss': 'The famine did not come',
+  'follow.camp.hit': 'The camp blew up', 'follow.camp.miss': 'The camp held',
+  'follow.general.hit': 'The general made his move', 'follow.general.miss': 'The general stayed in his place',
+  'follow.prevented': '{fam} prevention halved the deaths.',
+  'follow.preventedMiss': '{fam} prevention made it much less likely.',
+  'follow.dead': 'About {n} deaths.',
+  'choice.riskPrev': '(already reduced by {fam} prevention, active until then)',
+  'choice.riskNoPrev': '({fam} prevention, if active on that day, reduces it)',
   'choice.riskWhy.camp': 'the camp turns into clashes and an epidemic', 'choice.riskWhy.famine': 'famine comes', 'choice.riskWhy.general': 'the general tries on his own',
   'feed.risk.camp': '{region}: the refugee camp turned into clashes and an epidemic, about {dead} deaths.',
   'feed.risk.famine': '{region}: with no seed, famine came, about {dead} deaths.',

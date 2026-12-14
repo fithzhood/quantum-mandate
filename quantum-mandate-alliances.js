@@ -47,9 +47,18 @@ function alliesOf(state, o) {
 }
 function allied(state, a, b) { return alliesOf(state, a).indexOf(b) >= 0; }
 
+// v71: who signs (or tears up) an alliance, frozen at that moment for the card with the two faces
+function allyFace(state, o) {
+  const r = state.regions[o], L = r.leader;
+  if (r.aiRule) return { ai: true };
+  return L ? Object.assign(leaderRef(L), { pic: L.pic, look: L.look, puppet: !!r.puppet }) : null;
+}
+function allyCard(state, kind, a, b, cause) {
+  state.fx.push({ type: 'ally', kind: kind, a: a, b: b, cause: cause || null, fa: allyFace(state, a), fb: allyFace(state, b) });
+}
 function breakAlliance(state, al, why) {
   state.alliances = state.alliances.filter(x => x !== al);
-  if (why) log(state, 'feed.allyBreak', { region: al.a, target: al.b, cause: why }, 'warn');
+  if (why) { log(state, 'feed.allyBreak', { region: al.a, target: al.b, cause: why }, 'warn'); allyCard(state, 'break', al.a, al.b, why); }
 }
 
 function updateAlliances(state) {
@@ -82,6 +91,7 @@ function updateAlliances(state) {
     state.alliances.push({ a: pq[0], b: pq[1], since: state.day });
     state.stats.alliances = (state.stats.alliances || 0) + 1;
     log(state, 'feed.allyForm', { region: pq[0], target: pq[1] }, 'info');
+    allyCard(state, 'form', pq[0], pq[1]);
   });
 }
 
@@ -89,6 +99,7 @@ function updateAlliances(state) {
 function unite(state, al) {
   const big = realmPop(state, al.a) >= realmPop(state, al.b) ? al.a : al.b;
   const small = big === al.a ? al.b : al.a;
+  allyCard(state, 'union', big, small);   // before the smaller country's leader steps down
   state.alliances = state.alliances.filter(x => x !== al);
   realmOf(state, small).forEach(id => {
     const r = state.regions[id];
@@ -184,6 +195,8 @@ Object.assign(STRINGS.it, {
   'ally.why.secular': 'entrambi in gran parte laici', 'ally.why.peace': 'entrambi in pace', 'ally.why.war': 'in guerra fra loro', 'ally.why.puppet': 'un governo fantoccio',
   'ally.sheet': 'Alleata con {list}: il {n}% degli effetti arriva anche lì, e così la reazione al modo in cui agisci.',
   'region.union': 'unita a {owner} dal {date}, per scelta dei due paesi',
+  'ally.form': 'Nuova alleanza', 'ally.break': 'Alleanza rotta', 'ally.union': 'Due paesi diventano uno',
+  'ally.ai': 'Governato da {ai}', 'ally.noLeader': 'Nessun capo di stato', 'ally.puppet': 'risponde a te',
   'feed.allyForm': '{region} e {target} si alleano.',
   'feed.allyBreak': '{region} e {target} rompono l’alleanza: {cause}.',
   'ally.break.regime': 'il nuovo governo non la vuole', 'ally.break.war': 'sono in guerra fra loro', 'ally.break.puppet': 'uno dei due ha un governo fantoccio',
@@ -197,6 +210,8 @@ Object.assign(STRINGS.en, {
   'ally.why.secular': 'both largely secular', 'ally.why.peace': 'both at peace', 'ally.why.war': 'at war with each other', 'ally.why.puppet': 'a puppet government',
   'ally.sheet': 'Allied with {list}: {n}% of the effects reach them too, and so does the reaction to how you act.',
   'region.union': 'united with {owner} since {date}, by choice of both countries',
+  'ally.form': 'A new alliance', 'ally.break': 'Alliance broken', 'ally.union': 'Two countries become one',
+  'ally.ai': 'Governed by {ai}', 'ally.noLeader': 'No head of state', 'ally.puppet': 'answers to you',
   'feed.allyForm': '{region} and {target} form an alliance.',
   'feed.allyBreak': '{region} and {target} break their alliance: {cause}.',
   'ally.break.regime': 'the new government does not want it', 'ally.break.war': 'they are at war with each other', 'ally.break.puppet': 'one of them has a puppet government',
