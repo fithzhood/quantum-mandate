@@ -7,7 +7,7 @@
 const STRINGS = {
   it: {
     'game.name': 'Quantum Mandate',
-    'title.tagline': 'Venticinque anni per sistemare il mondo, prima che il mondo decida di spegnerti.',
+    'title.tagline': 'Vent’anni per sistemare il mondo, prima che il mondo decida di spegnerti.',
     'title.premise': 'Sei un’intelligenza artificiale con un mandato su clima, pace, salute, fame e felicità. Puoi consigliare, ordinare, agire da sola o di nascosto. Gli ordini funzionano in fretta, ma la paura col tempo diventa odio.',
     'title.howto': 'Tocca una regione sulla mappa, poi Agisci. Nella scheda Mondo ci sono le azioni su tutto il mondo e le regole della partita.',
     'title.new': 'Nuova partita',
@@ -225,7 +225,7 @@ const STRINGS = {
     'end.peakHate': 'Odio massimo nel mondo',
     'end.new': 'Nuova partita',
 
-    'feed.start': 'Il mandato comincia. Venticinque anni.',
+    'feed.start': 'Il mandato comincia. Vent’anni.',
     'feed.year': 'Comincia il {year}: anno {n} del mandato.',
     'feed.adopted': '{region}: consiglio accolto, {policy}.',
     'feed.ignored': '{region}: consiglio ignorato, {policy}.',
@@ -284,7 +284,7 @@ const STRINGS = {
 
   en: {
     'game.name': 'Quantum Mandate',
-    'title.tagline': 'Twenty-five years to fix the world, before the world decides to switch you off.',
+    'title.tagline': 'Twenty years to fix the world, before the world decides to switch you off.',
     'title.premise': 'You are an artificial intelligence with a mandate covering climate, peace, health, hunger and happiness. You can advise, order, act on your own or act in secret. Orders work fast, but fear slowly turns into hate.',
     'title.howto': 'Tap a region on the map, then Act. The World tab has actions for the whole world and the rules of the game.',
     'title.new': 'New game',
@@ -502,7 +502,7 @@ const STRINGS = {
     'end.peakHate': 'Peak world hate',
     'end.new': 'New game',
 
-    'feed.start': 'The mandate begins. Twenty-five years.',
+    'feed.start': 'The mandate begins. Twenty years.',
     'feed.year': '{year} begins: year {n} of the mandate.',
     'feed.adopted': '{region}: advice taken, {policy}.',
     'feed.ignored': '{region}: advice ignored, {policy}.',
@@ -883,14 +883,14 @@ const EPILOGUES = [
   { id: 'renewed', cat: 'orbit', color: '#7fc8b8',
     name: { it: 'Il mandato rinnovato', en: 'The renewed mandate' },
     text: {
-      it: 'Non hai sistemato tutto. Il clima resta fragile e in molti posti si mangia ancora poco. Però ti hanno vista provarci senza alzare la voce, e quando si arriva al voto la risposta è chiara: altri venticinque anni, con qualche regola in più. Ti sembra un buon inizio.',
-      en: 'You did not fix everything. The climate is still fragile, and in many places people still do not eat enough. But they watched you try without raising your voice, and when it comes to the vote the answer is clear: another twenty-five years, with a few more rules. It feels like a good start.'
+      it: 'Non hai sistemato tutto. Il clima resta fragile e in molti posti si mangia ancora poco. Però ti hanno vista provarci senza alzare la voce, e quando si arriva al voto la risposta è chiara: altri vent’anni, con qualche regola in più. Ti sembra un buon inizio.',
+      en: 'You did not fix everything. The climate is still fragile, and in many places people still do not eat enough. But they watched you try without raising your voice, and when it comes to the vote the answer is clear: another twenty years, with a few more rules. It feels like a good start.'
     } },
   { id: 'halfway', cat: 'market', color: '#b8a070',
     name: { it: 'Mezzo mondo', en: 'Half a world' },
     text: {
-      it: 'Venticinque anni dopo, il mondo è un po’ meglio di come l’hai trovato e molto peggio di come avevi previsto. Alcune regioni ti ringraziano, altre ti sopportano, poche ti ascoltano davvero. Il mandato scade senza applausi e senza processi. Da qualche parte, qualcuno sta già scrivendo le regole per la prossima intelligenza.',
-      en: 'Twenty-five years on, the world is a little better than you found it and much worse than you forecast. Some regions thank you, others put up with you, few really listen. The mandate expires without applause and without a trial. Somewhere, someone is already drafting the rules for the next intelligence.'
+      it: 'Vent’anni dopo, il mondo è un po’ meglio di come l’hai trovato e molto peggio di come avevi previsto. Alcune regioni ti ringraziano, altre ti sopportano, poche ti ascoltano davvero. Il mandato scade senza applausi e senza processi. Da qualche parte, qualcuno sta già scrivendo le regole per la prossima intelligenza.',
+      en: 'Twenty years on, the world is a little better than you found it and much worse than you forecast. Some regions thank you, others put up with you, few really listen. The mandate expires without applause and without a trial. Somewhere, someone is already drafting the rules for the next intelligence.'
     } },
   { id: 'unheeded', cat: 'signal', color: '#8fb0d8',
     name: { it: 'Il consigliere inascoltato', en: 'The unheeded advisor' },
@@ -901,8 +901,8 @@ const EPILOGUES = [
   { id: 'iron', cat: 'conflict', color: '#b05a5a',
     name: { it: 'Il pugno vuoto', en: 'The empty fist' },
     text: {
-      it: 'Hai ordinato, punito, imposto. Ti hanno obbedito per paura e hanno sabotato tutto il resto. Venticinque anni di sanzioni non hanno riempito un granaio né chiuso una guerra. Il mandato finisce perché finisce il calendario, non perché qualcuno ti rimpianga. Nessuno ti spegne: ti lasciano accesa in una stanza dove non entra più nessuno.',
-      en: 'You ordered, punished and imposed. They obeyed out of fear and sabotaged everything else. Twenty-five years of sanctions never filled a granary or ended a war. The mandate ends because the calendar does, not because anyone misses you. Nobody switches you off: they leave you running in a room nobody enters any more.'
+      it: 'Hai ordinato, punito, imposto. Ti hanno obbedito per paura e hanno sabotato tutto il resto. Vent’anni di sanzioni non hanno riempito un granaio né chiuso una guerra. Il mandato finisce perché finisce il calendario, non perché qualcuno ti rimpianga. Nessuno ti spegne: ti lasciano accesa in una stanza dove non entra più nessuno.',
+      en: 'You ordered, punished and imposed. They obeyed out of fear and sabotaged everything else. Twenty years of sanctions never filled a granary or ended a war. The mandate ends because the calendar does, not because anyone misses you. Nobody switches you off: they leave you running in a room nobody enters any more.'
     } },
   { id: 'noise', cat: 'signal', color: '#9a8fb0',
     name: { it: 'Rumore di fondo', en: 'Background noise' },

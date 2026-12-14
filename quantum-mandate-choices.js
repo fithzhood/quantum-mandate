@@ -173,6 +173,7 @@ function preventOn(state, regionId, eventId) {
 }
 // multiplier on an event's weight in a region (prevention); for the one-off people, their whole weight
 function choiceWeight(state, def, regionId) {
+  if (def.story) return 0;   // v67: story cards are scheduled by quantum-mandate-stories.js
   if (def.unique) {
     choiceInit(state);
     if (state.uniques.indexOf(def.id) >= 0 || state.events.some(e => e.eventId === def.id)) return 0;
@@ -308,6 +309,7 @@ function chooseOption(state, uid, optId) {
   state.events = state.events.filter(e => e.uid !== uid);
   log(state, 'feed.chose', { region: ev.regionId, event: ev.eventId, opt: ev.eventId + '.' + optId }, 'info');
   const res = applyOption(state, ev, opt);
+  if (def.story) storyChosen(state, ev, opt);
   emit(state, { type: 'resolved', uid: uid, regionId: ev.regionId });
   return res;
 }
@@ -384,6 +386,7 @@ function optionFx(state, ev, opt) {
     if (gd && gd.n >= 1) gl.push(t('choice.deaths', { n: fmtDeaths(gd.n) }));
     fx.push(t('choice.gamble', { p: fmtPct(opt.gamble.p), list: joinList(gl) }));
   }
+  if (EVENT[ev.eventId] && EVENT[ev.eventId].story) storyOptionFx(state, ev, opt).forEach(x => fx.push(x));
   return fx.length ? joinList(fx) : t('events.nothing');
 }
 function choiceLines(state, ev, def) {

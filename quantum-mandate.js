@@ -5,7 +5,7 @@
 // Every tunable number lives here.
 const CONFIG = {
   // time
-  totalDays: 9131,            // 1 Jan 2031 to 1 Jan 2056, leap days included
+  totalDays: 7305,            // v67: 1 Jan 2031 to 1 Jan 2051, twenty years, leap days included
   startYear: 2031,
   msPerDay: 500,               // at 1x: two days per second
   cardSeconds: 20,             // an event card that opened by itself closes after this much running time (paused time does not count)
@@ -595,12 +595,14 @@ function tallyDeaths(state, d) {
   s.y += d.y; s.a += d.a; s.o += d.o;
 }
 
-function regenRate(state) {
+function regenRateRaw(state) {
   const hubs = REGION_IDS.reduce((s, id) => s + (state.regions[id].connected ? lvl(state.regions[id], 'research') : 0), 0);
   return CONFIG.baseRegen * (1 - disconnectedShare(state)) + CONFIG.researchCompute * hubs + techSum(state, 'regen') +
     CONFIG.dcRegen * connectedDataCenters(state) +
     CONFIG.digitalCompute * REGION_IDS.filter(id => state.regions[id].connected && (state.regions[id].digital || 0) > state.day).length;
 }
+// v67: Stålberg's other machine takes a share of what you make
+function regenRate(state) { return regenRateRaw(state) * storyRegenMult(state); }
 
 function computeCap(state) {
   return CONFIG.computeBase + dcCapEach(state) * connectedDataCenters(state);
@@ -691,6 +693,7 @@ function tickDay(state) {
   trustStep(state, 'crises', updateAlliances);
   trustStep(state, 'crises', gdpDaily);
   trustStep(state, 'crises', riskDaily);
+  trustStep(state, 'crises', storyDaily);
   updateVentures(state);
   rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
@@ -927,6 +930,7 @@ function updateEvents(state) {
       else log(state, def.good ? 'feed.missed' : 'feed.expired', { region: ev.regionId, event: ev.eventId }, def.good ? 'info' : 'bad');
       STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) addStructure(state, ev.regionId, st.id, 1, null); });
       if (def.strike) terrorStrike(state, ev, def.strike);
+      if (def.story) storyLapse(state, ev);
       if (def.faithHit && ev.faith && state.faith[ev.faith] != null) bumpFaith(state, ev.faith, -def.faithHit);
       // crises left to run grow into bigger ones
       if ((def.id === 'invasion' && rand(state) < CONFIG.warFromInvasion) || (def.id === 'border' && rand(state) < CONFIG.warFromBorder)) warFrom(state, ownerOf(state, ev.regionId));
@@ -1373,7 +1377,8 @@ function updateVentures(state) {
   const v = state.venture;
   if (v && state.day >= v.deadline) { ventureEnd(state, false); return; }
   if (v || state.day < state.ventureNext) return;
-  const left = VENTURES.filter(x => state.venturesSeen.indexOf(x.id) < 0);
+  // v67: once Stålberg is on stage, the other machine is his story, not a venture
+  const left = VENTURES.filter(x => state.venturesSeen.indexOf(x.id) < 0 && !(x.id === 'vRival' && state.story && state.story.cast.stalberg && state.story.cast.stalberg.met));
   // never one that could not end before the mandate does
   const fit = left.filter(x => state.day + x.days < CONFIG.totalDays - 30);
   if (!fit.length) return;
@@ -2373,6 +2378,7 @@ function actionCost(state, a) {
   else if (!p.special && state.regions[a.target]) c *= 1 + CONFIG.realmCost * (realmOf(state, a.target).length - 1);
   if (p.id === 'datacenter' && a.target !== 'world' && state.regions[a.target] && canReopen(state, a.target)) c *= CONFIG.dcReopen;
   c *= 1 + CONFIG.precedentCost * (state.precedent || 0);
+  c *= storyCostMult(state);
   if (a.mode === 'direct' && a.target !== 'world' && state.faithPact && state.regions[a.target]) {
     const mf = mainFaith(a.target), until = mf && state.faithPact[mf];
     if (until > state.day) c *= FAITH_ACT.pact.pactCost;
@@ -2529,7 +2535,7 @@ function applyAction(state, a) {
   state.compute -= actionCost(state, a);
   state.stats.actions = (state.stats.actions || 0) + 1;
   if (p.hard || p.shadow) state.stats.hardPolicies += 1;
-  if (a.mode === 'direct') state.stats.directActions += 1;
+  if (a.mode === 'direct') { state.stats.directActions += 1; storyOnDirect(state); }
   if (a.mode === 'covert') state.stats.covert = (state.stats.covert || 0) + 1;
   const world = a.target === 'world';
   const secret = a.mode === 'covert' || a.mode === 'puppet';
@@ -3117,12 +3123,12 @@ const STRATEGIES = {
 };
 
 function debugRunHeadless(years, strategy, seed) {
-  years = years || 25;
+  years = years || 20;
   strategy = strategy || 'none';
   const strat = STRATEGIES[strategy] || STRATEGIES.none;
   const state = newGame(seed || 12345);
   state.paused = false;
-  const days = years >= 25 ? CONFIG.totalDays : Math.round(years * 365);
+  const days = years >= 20 ? CONFIG.totalDays : Math.round(years * 365);
   let peakDisc = 0;
   while (!state.ended && state.day < days) {
     strat.act(state);
@@ -3284,6 +3290,7 @@ function feedText(entry) {
     if (v.dday != null) v.d = fmtDate(v.dday);
     if (v.event) v.event = tx(EVENT[v.event].name);
     if (v.opt) v.opt = t('choice.' + v.opt);
+    if (v.who && CAST_BY[v.who]) v.who = castName(CAST_BY[v.who]);
     if (v.fam) v.fam = t('prev.' + v.fam);
     if (v.line) v.line = t('res.' + v.line);
     if (v.dead != null) v.dead = fmtDeaths(v.dead);
@@ -4119,7 +4126,7 @@ function renderWorldPane() {
     x.climateHow.textContent = t('world.climateHow', { d: down.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }),
       a: Math.round((fe.effects.climate || 0) * 100), c: fe.cost });
   }
-  html('choices', researchSection(game));
+  html('choices', researchSection(game) + storySection(game));
   x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), c: fmtInt(computeCap(game)), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
@@ -4223,7 +4230,7 @@ function renderTop() {
   const left = CONFIG.totalDays - game.day;
   const yr = $('#year');
   const narrow = window.innerWidth < 900;
-  yr.textContent = left <= 365 ? t(narrow ? 'unit.days' : 'top.lastDays', { n: left }) : t(narrow ? 'top.yearShort' : 'top.year', { n: Math.floor(game.day / 365.25) + 1, m: 25 });
+  yr.textContent = left <= 365 ? t(narrow ? 'unit.days' : 'top.lastDays', { n: left }) : t(narrow ? 'top.yearShort' : 'top.year', { n: Math.floor(game.day / 365.25) + 1, m: Math.round(CONFIG.totalDays / 365.25) });
   yr.classList.toggle('warn', left <= 365);
   $('#mandate-fill').style.transform = 'scaleX(' + Math.min(1, game.day / CONFIG.totalDays).toFixed(4) + ')';
   setNum($('#compute'), game.compute);
@@ -4608,7 +4615,7 @@ function beforeAfter(target, effects, side) {
   const climate = effects.climate != null && Math.round(effects.climate * 100) !== 0
     ? '<p class="small">' + esc(joinList(deltaList({ climate: effects.climate }))) + '</p>' : '';
   return (rows.length ? '<ul class="ba' + (isWorld ? ' world' : '') + '">' + rows.join('') + '</ul>' +
-    (isWorld ? '<p class="small muted">' + esc(t('act.avgNote')) + '</p>' : '') : '') + climate;
+    (isWorld && f.share == null ? '<p class="small muted">' + esc(t('act.avgNote')) + '</p>' : '') : '') + climate;
 }
 
 function buildLines(s, p) {
@@ -4917,6 +4924,7 @@ function showCard(card, auto) {
   const rid = card.regionId || (card.uid && (game.events.find(e => e.uid === card.uid) || {}).regionId);
   el.classList.toggle('card-left', !!(rid && WORLD_MAP.regions[rid] && WORLD_MAP.regions[rid].label[0] > WORLD_MAP.w * 0.45));
   el.hidden = false;
+  el.scrollTop = 0;
   el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter');
 }
 
@@ -5068,6 +5076,7 @@ function renderCard() {
     const lines = [];
     const contest = ev && ev.cands;
     $('#card').classList.toggle('wide', !!contest);
+    $('#card').classList.toggle('call', !!def.story);
     const RL = regionId ? game.regions[ownerOf(game, regionId)].leader : null;
     if (contest && ev.from && REGIMES[ev.from]) {
       const fr = t('card.regimeFromTo', { from: regimeLower(ev.from), to: regimeLower('demo') });
@@ -5110,7 +5119,7 @@ function renderCard() {
     if (!ev && regionId) lines.push('<p class="small muted">' + esc(t('events.closed')) + '</p>');
     if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
     if (!ev && !regionId && def.scope === 'global') lines.push('<p class="note small">' + esc(t(def.good ? 'events.globalGood' : 'events.globalNote')) + '</p>');
-    body.innerHTML =
+    body.innerHTML = def.story ? storyCallHtml(game, ev, def) :
       artBlock('event-' + def.id) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
       '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
