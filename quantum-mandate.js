@@ -3456,7 +3456,7 @@ function startGame(state) {
   game = state;
   ui.selected = null;
   ui.tab = 'region';
-  ui.sheet = null; ui.settings = false; ui.card = null;
+  ui.sheet = null; ui.settings = false; ui.card = null; ui.cardQueue = [];
   ui.keys = {};
   ui.tiles = {};
   closeModal();
@@ -4383,6 +4383,7 @@ function closeModal() {
 function openSheet(target, policyId, mode, cand) {
   const list = sheetPolicies(target);
   const pick = list.find(p => p.id === policyId) || list[0];
+  ui.escalate = false;   // v69: the switch is a choice for this action, not a setting that carries over
   ui.sheet = { target: target, policyId: pick.id, mode: mode || 'advice', scanned: false, pick: cand };
   fixSheetMode();
   openModal('sheet');
@@ -4927,13 +4928,30 @@ function renderSettings() {
 // ------------------------------------------------------------ event card
 // cards that wait for the player: they never close by themselves, and a later card does not push them away
 const STICKY_CARDS = ['cult', 'dcClosed'];
+// v69: cards that arrive while another is open wait in line instead of covering it, so an
+// event born during a long action is never lost under the next one
+function sameCard(a, b) {
+  if (a.uid || b.uid) return a.uid === b.uid;
+  return a.eventId === b.eventId && (a.regionId || null) === (b.regionId || null) && !!a.venture === !!b.venture && a.id === b.id;
+}
 function showCard(card, auto) {
-  if (auto && ui.card && STICKY_CARDS.indexOf(ui.card.eventId) >= 0 && STICKY_CARDS.indexOf(card.eventId) < 0) return;
+  if (!ui.cardQueue) ui.cardQueue = [];
+  if (auto && ui.card && !sameCard(ui.card, card)) {
+    if (STICKY_CARDS.indexOf(card.eventId) >= 0 && STICKY_CARDS.indexOf(ui.card.eventId) < 0) ui.cardQueue.unshift(ui.card);
+    else {
+      if (!ui.cardQueue.some(q => sameCard(q, card))) ui.cardQueue.push(card);
+      if (ui.cardQueue.length > 6) ui.cardQueue.splice(0, ui.cardQueue.length - 6);
+      renderCardQueue();
+      return;
+    }
+  }
+  ui.cardQueue = ui.cardQueue.filter(q => !sameCard(q, card));
   // a card never sits under the faiths sheet: a click meant for the card must not hit an initiative
   if ($('#modal').getAttribute('data-kind') === 'faiths') { ui.resumeAfterModal = false; closeModal(); }
   ui.card = card;
   ui.cardLeft = auto && STICKY_CARDS.indexOf(card.eventId) < 0 ? CONFIG.cardSeconds * 1000 : 0;
   renderCard();
+  renderCardQueue();
   const el = $('#card');
   // on a wide screen the card goes to the side of the map away from the region it is about
   const rid = card.regionId || (card.uid && (game.events.find(e => e.uid === card.uid) || {}).regionId);
@@ -4951,6 +4969,22 @@ function hideCard() {
   const body = $('#card-body');
   body.innerHTML = '';
   body.removeAttribute('data-key');
+  // the next card in line, if its event is still open
+  while (ui.cardQueue && ui.cardQueue.length && game && !game.ended) {
+    const next = ui.cardQueue.shift();
+    if (next.uid && !game.events.some(e => e.uid === next.uid)) continue;
+    showCard(next, false);
+    break;
+  }
+  renderCardQueue();
+}
+// how many cards are waiting, on the card itself
+function renderCardQueue() {
+  const n = ui.cardQueue ? ui.cardQueue.length : 0;
+  let el = $('#card-queue');
+  if (!el) { el = document.createElement('p'); el.id = 'card-queue'; el.className = 'card-queue small'; $('#card').prepend(el); }
+  el.hidden = !n || !ui.card;
+  el.textContent = n ? t('card.queue', { n: n }) : '';
 }
 
 function crisisLines(c) {

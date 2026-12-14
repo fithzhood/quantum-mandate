@@ -570,3 +570,9 @@ Il bot ha anche detto che le squadre di pronto intervento sono finite a Kahal in
 - **Le partite salvate prima tengono la loro mappa**: il mondo ricorda la generazione con cui è nato (`world.gen`).
 - **Il nome dell'IA.** Alla schermata del titolo si sceglie il nome. Il campo riparte dall'ultimo nome usato, oppure ne propone uno. I testi lo usano come `{ai}`: l'inizio del mandato, la fine ("Fine del mandato di Sibilla", "Sibilla è stata spenta"), la Conferenza, e i personaggi che chiamano l'IA per nome.
 - Corretto un guasto della v67: il foglio delle azioni su tutto il mondo non si apriva (la riga tolta in v67 leggeva una variabile fuori dalla sua funzione).
+
+## v69: tre segnalazioni del bot
+
+- **L'interruttore "Se lo ignorano, imponi" si spegne a ogni nuova azione.** Prima restava acceso dall'azione precedente: ad Ashmere aveva imposto un'occasione che il bot non voleva.
+- **Le carte fanno la fila.** Se durante un'azione lunga nascono più eventi, prima ogni carta copriva quella di prima e si vedeva solo l'ultima. Ora le carte aspettano in fila e si aprono una dopo l'altra, con la riga "Dopo questa, altre 2 carte in attesa". Una carta che non può aspettare (la setta da affrontare, il data center chiuso) passa davanti.
+- **Le conferme dicono dove si agisce**: "Conferma: Squadre di pronto intervento, Lorovia". Il bot aveva mandato le squadre a Kahal: la carta degli incendi copriva Lorovia sulla mappa, il tocco era finito sulla carta e la regione selezionata era rimasta Kahal.

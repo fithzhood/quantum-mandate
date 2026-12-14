@@ -337,7 +337,7 @@ function preventSection(state, o) {
       const on = until > state.day;
       const key = o + ':' + f.id;
       return '<li><button class="btn small-btn' + (armed === key ? ' armed' : '') + '" data-prevent="' + key + '"' + (on || state.compute < c ? ' disabled' : '') + '>' +
-        esc(armed === key ? t('prev.confirm', { fam: t('prev.' + f.id) }) : t('prev.' + f.id)) + ' <span class="num">' + esc(t('faiths.cost', { c: c, d: CHOICE_CONFIG.prevent.actDays })) + '</span></button>' +
+        esc(armed === key ? t('prev.confirm', { fam: t('prev.' + f.id), region: tx(REGION[o].name) }) : t('prev.' + f.id)) + ' <span class="num">' + esc(t('faiths.cost', { c: c, d: CHOICE_CONFIG.prevent.actDays })) + '</span></button>' +
         '<span class="small">' + esc(on ? t('prev.until', { date: fmtDate(until) }) : t('prev.covers', { list: joinList(f.events.map(e => tx(EVENT[e].name))) })) + '</span></li>';
     }).join('') + '</ul>';
 }
@@ -400,7 +400,7 @@ Object.assign(STRINGS.it, {
   'prev.head': 'Prevenzione',
   'prev.help': 'Previsioni, allerte, argini e scorte pagati col tuo calcolo. Per un anno, qui, la famiglia di crisi scelta arriva il {w}% più di rado e, se arriva, fa il {d}% di morti in meno.',
   'prev.heat': 'Caldo e incendi', 'prev.water': 'Alluvioni e uragani', 'prev.sick': 'Epidemie', 'prev.hunger': 'Fame',
-  'prev.covers': 'Vale per: {list}', 'prev.until': 'Attiva fino al {date}.', 'prev.confirm': 'Conferma: {fam}',
+  'prev.covers': 'Vale per: {list}', 'prev.until': 'Attiva fino al {date}.', 'prev.confirm': 'Conferma: {fam}, {region}',
   'feed.prevent': '{region}: prevenzione per un anno ({fam}), {c} di calcolo.',
   'res.head': 'Ricerca indirizzata',
   'res.help': 'Versa calcolo in una linea di ricerca, {s} alla volta. A {g} arriva la prossima scoperta di quella linea, dove è più probabile.',
@@ -469,7 +469,7 @@ Object.assign(STRINGS.en, {
   'prev.head': 'Prevention',
   'prev.help': 'Forecasts, warnings, levees and stockpiles paid for with your compute. For a year, here, the chosen family of crises comes {w}% less often and, if it comes, kills {d}% fewer people.',
   'prev.heat': 'Heat and fires', 'prev.water': 'Floods and storms', 'prev.sick': 'Epidemics', 'prev.hunger': 'Hunger',
-  'prev.covers': 'Covers: {list}', 'prev.until': 'Active until {date}.', 'prev.confirm': 'Confirm: {fam}',
+  'prev.covers': 'Covers: {list}', 'prev.until': 'Active until {date}.', 'prev.confirm': 'Confirm: {fam}, {region}',
   'feed.prevent': '{region}: prevention for a year ({fam}), {c} compute.',
   'res.head': 'Directed research',
   'res.help': 'Pour compute into a line of research, {s} at a time. At {g} the line’s next discovery is made, where it is likeliest.',

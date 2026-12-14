@@ -615,3 +615,4 @@ details.fold .traits { margin-top: 6px; }
   .card.call { width: auto; }
   .portrait.big { width: 96px; height: 96px; }
 }
+.card-queue { margin: 0; padding: 10px 16px 0; color: var(--warn); }

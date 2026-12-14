@@ -61,7 +61,7 @@ function progSection(state, o) {
         ? t('prog.teamsWhat', { d: T.extra, a: fmtPct(T.advice), y: Math.round(T.days / 365) })
         : t('prog.schoolWhat', { g: fmtGrowth(S.growth).replace('+', ''), y: Math.round(S.days / 365), tr: fmtPct(S.trust) });
       return '<li><button class="btn small-btn' + (armed ? ' armed' : '') + '" data-prog="' + key + '"' + (on || state.compute < c ? ' disabled' : '') + '>' +
-        esc(armed ? t('prog.confirm', { what: t('prog.' + kind) }) : t('prog.' + kind)) + ' <span class="num">' + esc(t('faiths.cost', { c: c, d: PROG_CONFIG[kind].actDays })) + '</span></button>' +
+        esc(armed ? t('prog.confirm', { what: t('prog.' + kind), region: tx(REGION[o].name) }) : t('prog.' + kind)) + ' <span class="num">' + esc(t('faiths.cost', { c: c, d: PROG_CONFIG[kind].actDays })) + '</span></button>' +
         '<span class="small">' + esc(on ? t('prog.until', { date: fmtDate(until) }) : what) + '</span></li>';
     }).join('') + '</ul>';
 }
@@ -72,7 +72,7 @@ Object.assign(STRINGS.it, {
   'prog.teams': 'Squadre di pronto intervento', 'prog.school': 'Borse di studio',
   'prog.teamsWhat': 'Per {y} anni, qui, caldo, tempeste ed epidemie arrivano con {d} giorni in più prima di scadere, e un consiglio che risponde a una di queste crisi viene accolto {a} punti più spesso.',
   'prog.schoolWhat': 'Per {y} anni il PIL qui cresce di {g} punti l’anno in più; la fiducia sale subito di {tr}.',
-  'prog.confirm': 'Conferma: {what}',
+  'prog.confirm': 'Conferma: {what}, {region}',
   'prog.until': 'Attivo fino al {date}.',
   'feed.prog.teams': '{region}: squadre di pronto intervento per due anni, {c} di calcolo.',
   'feed.prog.school': '{region}: borse di studio per cinque anni, {c} di calcolo.'
@@ -83,7 +83,7 @@ Object.assign(STRINGS.en, {
   'prog.teams': 'Response teams', 'prog.school': 'Scholarships',
   'prog.teamsWhat': 'For {y} years, here, heat, storms and epidemics arrive with {d} more days before they expire, and advice that answers one of those crises is heeded {a} points more often.',
   'prog.schoolWhat': 'For {y} years GDP here grows {g} points a year faster; trust rises by {tr} at once.',
-  'prog.confirm': 'Confirm: {what}',
+  'prog.confirm': 'Confirm: {what}, {region}',
   'prog.until': 'Active until {date}.',
   'feed.prog.teams': '{region}: response teams for two years, {c} compute.',
   'feed.prog.school': '{region}: scholarships for five years, {c} compute.'
