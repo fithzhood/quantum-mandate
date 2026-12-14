@@ -14,7 +14,6 @@
 const CHOICE_CONFIG = {
   prevent: { days: 365, weight: 0.35, deaths: 0.5, base: 30, perPop: 0.06, actDays: 3 },
   research: { goal: 400, step: 100, actDays: 3 },
-  insure: { step: 100, keep: 0.7, max: 300 },
   // crises left to run: the next one, and how likely it follows
   grow: { chance: 0.6, next: { drought: 'famine', famine: 'breadRiot', flood: 'epidemic', hurricane: 'migration', heatwave: 'gridCollapse',
     wildfire: 'migration', migration: 'sectarian', bankRun: 'capitalFlight', inflationSpiral: 'currencyCrash', breadRiot: 'coup', strike: 'antiAI' } },
@@ -164,7 +163,8 @@ Object.assign(EVENT_DEATHS, {
 function choiceInit(state) {
   if (!state.uniques) state.uniques = [];
   if (!state.research) state.research = {};
-  if (state.insurance == null) state.insurance = 0;
+  // v66: the guarantee fund is gone; a game saved with money in it gets it back
+  if (state.insurance > 0) { const n = Math.round(state.insurance); state.compute += state.insurance; state.insurance = 0; log(state, 'feed.insureBack', { n: n }, 'good'); }
 }
 function preventOn(state, regionId, eventId) {
   const f = PREVENT_OF[eventId];
@@ -200,7 +200,7 @@ function researchInvest(state, line) {
   if (state.compute < R.step || !researchNext(state, line)) return false;
   state.compute -= R.step;
   state.research[line] = (state.research[line] || 0) + R.step;
-  log(state, 'feed.research', { line: line, n: state.research[line], g: R.goal }, 'info');
+  quiet(state, 'feed.research', { line: line, n: state.research[line], g: R.goal }, 'info');
   if (state.research[line] >= R.goal) {
     const d = researchNext(state, line);
     let best = null, bw = 0;
@@ -232,26 +232,6 @@ function researchNext(state, line) {
   const made = {};
   (state.tech || []).forEach(x => { made[x.id] = 1; });
   return DISCOVERIES.find(d => !made[d.id] && researchLine(d) === line) || null;
-}
-function insureDeposit(state) {
-  choiceInit(state);
-  const I = CHOICE_CONFIG.insure;
-  const room = I.max - state.insurance;
-  if (state.compute < I.step || room <= 0) return false;
-  state.compute -= I.step;
-  state.insurance = Math.min(I.max, state.insurance + I.step * I.keep);
-  log(state, 'feed.insure', { n: Math.round(state.insurance) }, 'info');
-  return true;
-}
-// a failed imposition: the fund pays back what it can of the loss
-function insurePay(state, lost) {
-  choiceInit(state);
-  const back = Math.min(state.insurance, lost);
-  if (back <= 0) return 0;
-  state.insurance -= back;
-  state.compute += back;
-  log(state, 'feed.insurePaid', { n: Math.round(back), left: Math.round(state.insurance) }, 'good');
-  return back;
 }
 function deathsFor(state, regionId, spec) {
   const out = { y: 0, a: 0, o: 0, n: 0 };
@@ -371,13 +351,6 @@ function researchSection(state) {
         esc(next ? t('res.next', { n: n, g: R.goal, name: tx(TECH[next.id].name) }) : t('res.done')) + '</span></li>';
     }).join('') + '</ul>';
 }
-function insuranceSection(state) {
-  choiceInit(state);
-  const I = CHOICE_CONFIG.insure;
-  return '<h3>' + esc(t('ins.head')) + '</h3><p class="small num">' + esc(t('ins.fund', { n: Math.round(state.insurance), m: I.max })) + '</p>' +
-    '<p class="note small">' + esc(t('ins.help', { s: I.step, k: Math.round(I.step * I.keep) })) + '</p>' +
-    '<button class="btn small-btn" data-insure' + (state.compute < I.step || state.insurance >= I.max ? ' disabled' : '') + '>' + esc(t('ins.deposit', { s: I.step })) + '</button>';
-}
 function optionFx(state, ev, opt) {
   const fx = [];
   const where = tx(REGION[ev.regionId].name);
@@ -452,12 +425,7 @@ Object.assign(STRINGS.it, {
   'disc.next': 'Prossima nella linea: {name}, fra {g} di calcolo.', 'disc.ok': 'Torna alla mappa',
   'res.next': '{n} su {g}. Prossima: {name}.', 'res.done': 'Linea completata: non resta niente da scoprire.',
   'feed.research': 'Ricerca ({line}): {n} su {g}.',
-  'ins.head': 'Fondo di garanzia',
-  'ins.fund': 'Nel fondo: {n} su {m}.',
-  'ins.help': 'Metti da parte calcolo che il tetto non conta: ogni {s} versati ne diventano {k}. Se un’imposizione fallisce, il fondo ti restituisce quello che può della perdita.',
-  'ins.deposit': 'Versa {s} nel fondo',
-  'feed.insure': 'Fondo di garanzia: {n}.',
-  'feed.insurePaid': 'Il fondo di garanzia restituisce {n} di calcolo. Restano {left}.',
+  'feed.insureBack': 'Il fondo di garanzia chiude: ti tornano {n} di calcolo.',
   'card.grownFrom': 'Nata da una crisi lasciata andare: {event}.',
   'deaths.ifNobody': 'Se nessuno decide', 'deaths.ifNobodyDead': 'Morti previste se nessuno decide',
   'card.mayGrow': 'può diventare: {event} ({n})',
@@ -526,12 +494,7 @@ Object.assign(STRINGS.en, {
   'disc.next': 'Next in the line: {name}, in {g} compute.', 'disc.ok': 'Back to the map',
   'res.next': '{n} of {g}. Next: {name}.', 'res.done': 'Line complete: nothing left to discover.',
   'feed.research': 'Research ({line}): {n} of {g}.',
-  'ins.head': 'Guarantee fund',
-  'ins.fund': 'In the fund: {n} of {m}.',
-  'ins.help': 'Set aside compute the cap does not count: every {s} paid in becomes {k}. If an imposition fails, the fund pays back what it can of the loss.',
-  'ins.deposit': 'Pay {s} into the fund',
-  'feed.insure': 'Guarantee fund: {n}.',
-  'feed.insurePaid': 'The guarantee fund pays back {n} compute. {left} left.',
+  'feed.insureBack': 'The guarantee fund closes: you get {n} compute back.',
   'card.grownFrom': 'Grew out of a crisis left to run: {event}.',
   'deaths.ifNobody': 'If nobody decides', 'deaths.ifNobodyDead': 'Expected deaths if nobody decides',
   'card.mayGrow': 'may turn into: {event} ({n})',

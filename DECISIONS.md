@@ -538,3 +538,15 @@ Dal bot (feb 2050), a ricerca finita: "ora il calcolo l'ho, è il tempo che mi m
 - Borse di studio (300, cinque anni): il PIL di quel paese cresce di 0,5 punti l'anno in più, e la fiducia sale subito di 3. È il primo uso diretto del PIL.
 - Entrambi costano di più con un precedente alto, come la prevenzione, e richiedono il paese collegato.
 - La terza idea del bot, una previsione di dove arriverà la prossima crisi, resta da fare: va costruita sui pesi degli eventi, ed è più lunga.
+
+## v66: via quello che non serve
+
+Domanda di Luca al bot (16 mag 2050): che cosa toglieresti perché è inutile, non perché tu hai deciso di non usarlo. Luca ha approvato tutti e sei i punti.
+- Morti per fascia d'età sulle carte: in vent'anni non hanno mai cambiato una scelta, perché nessuna risposta salva una fascia più di un'altra. Sulle carte resta il totale; la divisione per età resta solo nel riepilogo di fine partita.
+- Previsione sfocata e Scansione quantistica: la forchetta (41-65%) non cambiava mai la decisione, e la scansione non è mai stata usata. Ora ogni previsione è esatta, anche nei dilemmi del rifiuto; la scansione non c'è più. Il tratto "Diffidente" perde la parte sulle previsioni e resta "la fiducia cresce piano".
+- Cronaca: la riga dei rifiuti in serie ("2 rifiuti negli ultimi 90 giorni...") e quella dei progressi della ricerca escono dalla cronaca e restano solo come avviso a comparsa. Il bot non aveva visto un bivio a Kahal perché queste righe spingevano le crisi fuori dalla lista. Il conteggio dei rifiuti resta sulla mappa (×2) e nel pannello.
+- Fondo di garanzia tolto, insieme alla perdita del 90% del calcolo per un'imposizione fallita: la scelta era sempre "tienilo pieno", e 100 versati ne valevano 70. Ora un'imposizione fallita costa tempo e fiducia: i governi contrattaccano, ci metti 5 giorni in più di quelli previsti e la fiducia scende di 2 punti in tutto il mondo. Una partita salvata con calcolo nel fondo se lo vede restituire.
+- "Atteggiamento verso di te" nel pannello della regione: ripeteva le percentuali; ora è un riquadro chiuso, che resta aperto se lo apri.
+- Previsione delle azioni su tutto il mondo: mostrava l'effetto "se riesce ovunque", ma un'azione riesce in 6-10 regioni su 20, quindi il numero era circa il doppio del vero. Ora mostra l'effetto atteso, scalato per la probabilità media di successo, con il titolo "Effetti attesi, contando le regioni che rifiutano".
+
+Il bot ha anche detto che le squadre di pronto intervento sono finite a Kahal invece che a Lorovia, perché il pannello era rimasto su Kahal. Provato: il pannello cambia regione anche con una carta aperta, e i pulsanti dei programmi puntano sempre alla regione mostrata. Più probabile un clic del bot partito prima che il pannello si aggiornasse; da ricontrollare se ricapita.

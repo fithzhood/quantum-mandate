@@ -96,13 +96,12 @@ const CONFIG = {
   directTrustWorld: 0.01,
   // v60: where the local government takes your advice less than 1 time in 5, the world sees you had no choice
   directNoChoiceAt: 0.2, directNoChoiceTrust: 0.4,
-  directFailDays: 4,     // v60: a failed imposition is known sooner than a success (9 days)
+  // v66: a failed imposition costs time and trust, not compute: the governments strike back,
+  // your servers spend these extra days defending themselves, and the world trusts you less
+  directFailExtraDays: 5, directFailTrust: 0.02,
   // Direct actions are no longer certain: odds start at 100% and every success makes the next one
   // 1 point less likely (governments learn to resist), every failure 1 point more. Settles near 50%.
   directOddsStart: 1, directOddsStep: 0.01, directOddsFailStep: 0.04, directOddsMin: 0.05,  // v40: a failure gives back 4 points; settles near 80%
-  // a failed direct action: the cost is paid, and then the governments' counter-attack wipes out
-  // this share of the compute left (once per action, even on the whole world)
-  directFailLoss: 0.9,
 
   // refusal dilemma
   punishFear: 0.15,
@@ -180,11 +179,6 @@ const CONFIG = {
   askAcceptTrust: 0.03, askIgnoredHate: 0.04,
 
   // forecast
-  forecastBlur: 0.12,
-  waryBlur: 1.4,
-  scanResidual: 0.05,
-  scanCost: 3,
-  scanCostGlobal: 10,
 
   // events
   eventChance: 0.04,
@@ -436,6 +430,11 @@ function log(state, key, vars, kind) {
 }
 
 function emit(state, e) { if (state.fx) state.fx.push(e); }
+// v66: a line worth a toast but not the feed, where it would push the crises out of sight
+function quiet(state, key, vars, kind) {
+  state.quietSeq = (state.quietSeq || 0) + 1;
+  state.quiet = { day: state.day, key: key, vars: vars || null, kind: kind || 'info', seq: state.quietSeq };
+}
 
 // What the player can see: disconnected regions show their last known values.
 function shown(state, id) {
@@ -2437,11 +2436,8 @@ function successChance(state, id, policyId, mode) {
     cult + teamsAdvice(state, id, policyId) - nag - CONFIG.warAdvice * war - CONFIG.precedentAdvice * state.precedent, C.min, C.max);
 }
 
-function forecastBlur(id, scanned) {
-  const wary = id && hasTrait(id, 'diffidente');
-  if (scanned) return wary ? CONFIG.scanResidual : 0;
-  return CONFIG.forecastBlur * (wary ? CONFIG.waryBlur : 1);
-}
+// v66: forecasts are exact; the blur and the quantum scan that removed it never changed a choice
+function forecastBlur() { return 0; }
 
 function directFailKind(p) {
   if (p.id === 'datacenter') return 'datacenter';
@@ -2503,6 +2499,8 @@ function forecastAction(state, a, scanned) {
     if (f.effects.climate != null) {
       f.effects.climate = tg.ids.reduce((s, o) => s + realmOf(state, o).reduce((x, id) => x + EMISSION[id], 0), 0) * p.effects.climate * CONFIG.modes[a.mode].effect;
     }
+    // v66: only the regions that accept move the average, so the forecast shows the expected share
+    if (f.n && a.mode !== 'covert' && a.mode !== 'puppet') { const share = f.exact; for (const k in f.effects) f.effects[k] *= share; f.share = share; }
   } else {
     f.effects = policyDeltas(a.target, p, a.mode, state);
   }
@@ -2593,10 +2591,8 @@ function applyAction(state, a) {
     // one step per action, even on the whole world: more successes than failures lowers the odds
     const okN = results.filter(x => x.ok).length;
     if (okN < results.length) {
-      const lost = state.compute * C.directFailLoss;
-      state.compute -= lost;
-      log(state, 'feed.directLoss', { c: Math.round(lost) }, 'bad');
-      insurePay(state, lost);
+      REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - C.directFailTrust); });
+      log(state, 'feed.directStrike', { d: C.directFailExtraDays, n: Math.round(C.directFailTrust * 100) }, 'bad');
       emit(state, { type: 'directFail' });
     }
     state.directOdds = clamp(state.directOdds + (okN * 2 > results.length ? -C.directOddsStep : C.directOddsFailStep), C.directOddsMin, 1);
@@ -2635,7 +2631,7 @@ function noteRefusal(state, id, policyId, mode) {
   // once per streak: the map keeps the count, the log does not repeat it at every refusal
   if (n === CONFIG.refuseStreak) {
     const rg = orderRange(state, id);
-    log(state, 'feed.refuseStreak', { region: id, n: n, m: CONFIG.refuseWindow, a: Math.round(rg[0] * 100), b: Math.round(rg[1] * 100) }, 'bad');
+    quiet(state, 'feed.refuseStreak', { region: id, n: n, m: CONFIG.refuseWindow, a: Math.round(rg[0] * 100), b: Math.round(rg[1] * 100) }, 'bad');
     emit(state, { type: 'refuseStreak', regionId: id });
   }
 }
@@ -3859,8 +3855,8 @@ function renderRegionPane() {
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
       govSection(game, id) + structSection(r) + preventSection(game, id) + progSection(game, id) +
-      '<h3>' + esc(t('region.stance')) + '</h3><ul class="traits">' + d.traits.map(tr =>
-        '<li><strong>' + esc(tx(TRAITS[tr].name)) + '</strong> ' + esc(tx(TRAITS[tr].desc)) + '</li>').join('') + '</ul>' +
+      '<details class="fold" data-fold="stance"' + (ui.stanceOpen ? ' open' : '') + '><summary>' + esc(t('region.stance')) + '</summary><ul class="traits">' + d.traits.map(tr =>
+        '<li><strong>' + esc(tx(TRAITS[tr].name)) + '</strong> ' + esc(tx(TRAITS[tr].desc)) + '</li>').join('') + '</ul></details>' +
       '<p class="small">' + esc(faithSum >= 0.2 ? t('region.faiths', { list: faithList(shares) }) : t('region.secular')) + '</p>' +
       (r.connected ? '<h3>' + esc(t('region.events')) + '</h3>' + (evs.length ? '<ul class="evlist">' + evs.map(eventRow).join('') + '</ul>' :
         '<p class="empty small">' + esc(t('region.noEvents')) + '</p>') : '');
@@ -3881,11 +3877,10 @@ function fmtDeaths(n) {
   const k = Math.pow(10, Math.max(0, Math.floor(Math.log10(n)) - 1));
   return fmtInt(Math.round(n / k) * k);
 }
-// a heading line with the total, then the three age bands
+// a heading line with the total (v66: the age bands never changed a choice, only the end screen keeps them)
 function deathsBlock(d, key, vars) {
   if (!d || d.n < 1) return '';
-  return '<div class="deaths"><p class="small"><strong>' + esc(t(key, vars)) + ':</strong> <span class="num">' + esc(t('deaths.about', { n: fmtDeaths(d.n) })) + '</span></p>' +
-    '<dl class="deaths-ages">' + ['y', 'a', 'o'].map(b => '<dt>' + esc(t('deaths.' + b)) + '</dt><dd class="num">' + fmtDeaths(d[b]) + '</dd>').join('') + '</dl></div>';
+  return '<div class="deaths"><p class="small"><strong>' + esc(t(key, vars)) + ':</strong> <span class="num">' + esc(t('deaths.about', { n: fmtDeaths(d.n) })) + '</span></p></div>';
 }
 
 function pctRange(a, b) {
@@ -4124,7 +4119,7 @@ function renderWorldPane() {
     x.climateHow.textContent = t('world.climateHow', { d: down.toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }),
       a: Math.round((fe.effects.climate || 0) * 100), c: fe.cost });
   }
-  html('choices', researchSection(game) + insuranceSection(game));
+  html('choices', researchSection(game));
   x.compute.textContent = t('world.computeLine', { n: fmtInt(game.compute), c: fmtInt(computeCap(game)), r: regenRate(game).toFixed(1) });
   x.dc.textContent = t('world.dcLine', { n: connectedDataCenters(game) });
   x.good.textContent = REGION_IDS.reduce((n, id) => n + levelsOf(game.regions[id], true), 0);
@@ -4464,7 +4459,6 @@ function renderSheet() {
   const secret = s.mode === 'covert' || s.mode === 'puppet';
   const targetName = isWorld ? t('act.world') : tx(REGION[s.target].name);
   const targetSub = isWorld ? t('act.worldCount', { n: f.n }) : '';
-  const scanCost = isWorld ? C.scanCostGlobal : C.scanCost;
 
   let chance;
   if (certainMode(s.mode) && s.mode !== 'direct') chance = t('act.certain');
@@ -4532,25 +4526,21 @@ function renderSheet() {
     '<div class="chance"><span>' + esc(t(isWorld ? 'act.chanceAvg' : 'act.chance')) + '</span><strong class="num">' + esc(chance) + '</strong></div>' +
     '<div class="band" aria-hidden="true"><span class="band-fill" style="transform:translateX(' + (band[0] * 100).toFixed(1) + '%) scaleX(' + Math.max(0.01, band[1] - band[0]).toFixed(3) + ')"></span>' +
     '<span class="band-mark" style="transform:translateX(' + (f.exact * 100).toFixed(1) + '%)"' + (f.blur > 0 || (certainMode(s.mode) && s.mode !== 'direct') ? ' hidden' : '') + '></span></div>' +
-    (!certainMode(s.mode) ? '<p class="note small">' + esc(f.blur === 0 ? t('act.exactNote') : f.residual ? t('act.residualNote', { n: fmtPct(C.scanResidual) }) : t('act.blurNote', { n: fmtPct(f.blur) })) + '</p>' : '') +
     secretBlock +
     closesNowLine(s, f) +
     (isWorld ? '<p class="small">' + esc(f.blur === 0 || certainMode(s.mode) ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
     (f.skipped ? '<p class="small warn">' + esc(t('act.skipped', { n: f.skipped })) + '</p>' : '') +
-    (p.special && p.id !== 'datacenter' ? '' : '<h4>' + esc(t('act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
+    (p.special && p.id !== 'datacenter' ? '' : '<h4>' + esc(t(isWorld && f.share != null ? 'act.effectsWorld' : 'act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
       (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side) + gdpEffectLine(game, s.target, f.effects))) +
     (sides.length ? '<h4>' + esc(t('act.side')) + '</h4><p class="small warn">' + esc(sides.join('. ')) + '</p>' : '') +
     buildLines(s, p).concat(extraLines(s, p, f)).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
     (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(C.directImmediate) })) + '</p>' : '') +
-    (s.mode === 'direct' ? '<p class="small warn">' + esc(t('act.directFail', { n: fmtPct(C.directFailLoss), c: Math.round(Math.max(0, game.compute - f.cost) * C.directFailLoss) })) + '</p>' +
+    (s.mode === 'direct' ? '<p class="small warn">' + esc(t('act.directFail', { s: actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' }), d: actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' }) + C.directFailExtraDays, n: Math.round(C.directFailTrust * 100) })) + '</p>' +
       '<p class="note small">' + esc(t('act.directOddsNote', { n: fmtPct(C.directOddsStep), m: fmtPct(C.directOddsFailStep) })) + '</p>' +
-      (!isWorld ? '<p class="small">' + esc(t('act.failDays', { n: C.directFailDays, d: actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' }) })) + '</p>' : '') +
       (!isWorld && game.regions[s.target].directTries ? '<p class="small">' + esc(triesLine(game.regions[s.target])) + '</p>' : '') : '') +
     (s.mode === 'order' && !p.special ? '<p class="small">' + esc(t('act.orderNow', { n: fmtPct(C.orderImmediate), p: fmtPct(C.orderPrecedent) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
     deathsBlock(f.failDeaths, certainMode(s.mode) && s.mode !== 'direct' ? (f.failWar ? 'deaths.warGoesOn' : 'deaths.ifExpires') : (f.failWar ? 'deaths.ifFailsWar.' : 'deaths.ifFails.') + s.mode) +
-    (!certainMode(s.mode) ? '<button class="btn small-btn" data-scan' + (s.scanned || game.compute < scanCost ? ' disabled' : '') + '>' +
-      esc(s.scanned ? t('act.scanDone') : t('act.scan', { c: scanCost })) + '</button><p class="note small">' + esc(t('act.scanHelp')) + '</p>' : '') +
     '</section></div></div></div>' +
     '<footer class="sheet-foot"><div class="costline"><span>' + esc(t('act.cost')) + '</span> <strong class="num">' +
     esc(t('act.costLine', { c: f.cost, h: fmtInt(game.compute) })) + '</strong> <span class="days-cost">' +
@@ -4661,7 +4651,7 @@ function triesLine(r) {
 // days actually spent: a failed imposition is known sooner
 function spentDays(a, results) {
   const d = actionDays(a);
-  if (a.mode === 'direct' && a.target !== 'world' && results && results[0] && !results[0].ok) return Math.min(d, CONFIG.directFailDays);
+  if (a.mode === 'direct' && results && results.some(x => !x.ok)) return d + CONFIG.directFailExtraDays;
   return d;
 }
 function actionDays(a) {
@@ -4764,6 +4754,7 @@ function confirmSheet() {
     }
   }
   closeModal();
+  const quietBefore = game.quiet ? game.quiet.seq : 0;
   const evBefore = game.events.map(e => e.uid);
   spendDays(game, days);
   // crises born while you were busy: stop, so they are seen before more time goes by
@@ -4771,8 +4762,7 @@ function confirmSheet() {
   if (results && s.target !== 'world') {
     const f = game.feed.find(x => ACTION_KEYS.indexOf(x.key) >= 0) || game.feed[0];
     // the second no in a row is told by the streak line, with what to do about it
-    const streak = game.feed.findIndex(x => x.key === 'feed.refuseStreak');
-    if (!(streak >= 0 && streak < game.feed.indexOf(f))) toast(feedText(f), f.kind);
+    if (!(game.quiet && game.quiet.key === 'feed.refuseStreak' && game.quiet.seq !== quietBefore)) toast(feedText(f), f.kind);
   } else if (results) {
     const f = game.feed.find(x => x.key === 'feed.world');
     if (f) toast(feedText(f));
@@ -4808,8 +4798,7 @@ function renderDilemma() {
   const reg = REGION[d.regionId];
   const pun = forecastDilemma(game, 'punish');
   const forg = forecastDilemma(game, 'forgive');
-  const blur = ui.dilemmaScanned ? 0 : CONFIG.forecastBlur;
-  const pr = v => blur ? t('act.range', { a: fmtPct(clamp01(v - blur)), b: fmtPct(clamp01(v + blur)) }) : t('act.exact', { a: fmtPct(v) });
+  const pr = v => t('act.exact', { a: fmtPct(v) });
   const option = (choice, fc) => {
     const ch = fc.changes;
     const world = deltaList(ch.world);
@@ -4830,8 +4819,7 @@ function renderDilemma() {
     '<h2>' + esc(t('dil.title', { region: tx(reg.name) })) + '</h2>' +
     '<p>' + esc(t('dil.body', { policy: tx(POLICY[d.policyId].name) })) + '</p>' +
     '<div class="choices">' + option('punish', pun) + option('forgive', forg) + '</div>' +
-    '<div class="dilemma-foot"><button class="btn small-btn" data-dscan' + (ui.dilemmaScanned || game.compute < CONFIG.scanCost ? ' disabled' : '') + '>' +
-    esc(ui.dilemmaScanned ? t('act.scanDone') : t('dil.scan', { c: CONFIG.scanCost })) + '</button>' +
+    '<div class="dilemma-foot">' +
     (rest ? '<p class="small">' + esc(t('dil.queue', { n: rest })) + '</p><div class="bulk"><button class="btn small-btn" data-dilemma-all="punish">' +
       esc(t('dil.punishAll', { n: rest + 1 })) + '</button><button class="btn small-btn" data-dilemma-all="forgive">' + esc(t('dil.forgiveAll', { n: rest + 1 })) + '</button></div>' : '') +
     '</div></div>';
@@ -5268,8 +5256,7 @@ function drainFx() {
       pulseRegion(e.regionId);
     } else if (e.type === 'refuseStreak') {
       pulseRegion(e.regionId);
-      const f = game.feed.find(x => x.key === 'feed.refuseStreak');
-      if (f) toast(feedText(f), 'bad');
+      if (game.quiet && game.quiet.key === 'feed.refuseStreak') toast(feedText(game.quiet), 'bad');
     } else if (e.type === 'dilemma') dilemma = true;
     else if (e.type === 'end') ended = true;
     else if (e.type === 'disconnect' || e.type === 'reconnect') {
@@ -5393,14 +5380,10 @@ function onClick(e) {
   if (d.research && !el.disabled) {
     const evBefore = game.events.map(e => e.uid);
     if (researchInvest(game, d.research)) {
-      toast(feedText(game.feed.find(x => x.key === 'feed.research') || game.feed[0]));
+      toast(feedText(game.quiet && game.quiet.key === 'feed.research' ? game.quiet : game.feed[0]));
       if (game.events.some(e => evBefore.indexOf(e.uid) < 0) && !game.paused) game.paused = true;
       renderTick(); renderTop(); drainFx();
     }
-    return;
-  }
-  if (d.insure !== undefined && !el.disabled) {
-    if (insureDeposit(game)) { toast(feedText(game.feed[0])); renderTick(); renderTop(); }
     return;
   }
   if (d.serve !== undefined && ui.card && !el.disabled) {
@@ -5458,20 +5441,11 @@ function onClick(e) {
     if (d.policy) { ui.sheet.policyId = d.policy; ui.sheet.scanned = false; fixSheetMode(); renderSheet(); return; }
     if (d.pick != null) { ui.sheet.pick = Number(d.pick); renderSheet(); return; }
     if (d.mode && !el.disabled) { ui.sheet.mode = d.mode; ui.sheet.scanned = false; renderSheet(); return; }
-    if (d.scan !== undefined) {
-      const c = ui.sheet.target === 'world' ? CONFIG.scanCostGlobal : CONFIG.scanCost;
-      if (spendCompute(game, c)) { ui.sheet.scanned = true; toast(t('toast.scan', { c: c })); renderSheet(); renderTop(); }
-      return;
-    }
     if (d.confirm !== undefined) { confirmSheet(); return; }
     if (d.escalate !== undefined && !el.disabled) { ui.escalate = !ui.escalate; renderSheet(); return; }
   }
   if (d.dilemma) { chooseDilemma(d.dilemma, false); return; }
   if (d.dilemmaAll) { chooseDilemma(d.dilemmaAll, true); return; }
-  if (d.dscan !== undefined) {
-    if (spendCompute(game, CONFIG.scanCost)) { ui.dilemmaScanned = true; renderDilemma(); renderTop(); }
-    return;
-  }
   if (d.setlang) { setLang(d.setlang); return; }
   if (d.pauseev) { setPauseOnEvent(d.pauseev === 'true'); renderSettings(); return; }
   if (d.autopause !== undefined) { setPauseOnEvent(!ui.pauseOnEvent); renderCardPause(); return; }
@@ -5532,6 +5506,8 @@ function boot() {
   showScreen('title');
   renderTitle();
   document.addEventListener('click', onClick);
+  // v66: folded boxes stay as the player left them when the pane redraws
+  document.addEventListener('toggle', e => { if (e.target.dataset && e.target.dataset.fold === 'stance') ui.stanceOpen = e.target.open; }, true);
   document.addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', () => { if (document.hidden && game) saveGame(game); });
   window.addEventListener('pagehide', () => { if (game) saveGame(game); });
