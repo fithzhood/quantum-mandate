@@ -582,3 +582,6 @@ body[data-tab="events"] .pane-region { display: none; }
 .sheet.gov .mode[aria-checked="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .sheet.gov .chance { margin-top: 14px; }
 .sheet.gov .gov-picked { font-weight: 600; }
+
+/* v64: alliances on the map */
+#map .ally-l line { stroke: var(--text); stroke-opacity: .9; stroke-width: 2.4; stroke-dasharray: 5 4; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }

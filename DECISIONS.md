@@ -524,3 +524,9 @@ Segnalato dal bot: "Qui hai già imposto 1 volte: 1 fallite". Ora "una volta: un
 ## v63: avviso di ultimo tentativo
 
 Dal diario del bot (uragano perso a Shigawa): la conferma non diceva che la crisi a cui rispondi scade mentre agisci. Ora una riga lo dice: se l'azione va a buon fine chiude subito la crisi (verificato: un consiglio accolto la chiude nello stesso istante), se va male la crisi scade prima di poter riprovare. La riga "Mentre agisci... scadono" continua a riguardare le altre crisi.
+
+## v64: alleanze sulla mappa, e la crisi che si chiude subito
+
+Dal diario del bot (gennaio 2050):
+- "La prima alleanza l'ho scoperta solo dalla cronaca; sulla mappa non ho visto un segno": ora ogni alleanza è una linea tratteggiata chiara fra le etichette dei due paesi.
+- "Un consiglio accolto chiude la crisi subito, non dopo 3 giorni: andrebbe scritto, magari sulla conferma": ogni conferma che risponde a una crisi aperta lo dice, non più solo l'avviso di ultimo tentativo.

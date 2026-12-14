@@ -3477,7 +3477,7 @@ function buildMap() {
     '<pattern id="pat-plague" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="3.5" cy="3.5" r="1.4" fill="#9be08a" fill-opacity=".85"/></pattern></defs>' +
     '<rect class="sea" width="' + M.w + '" height="' + M.h + '" rx="8"/>' +
     '<path class="grat" d="' + M.grat + '"/><path class="neutral" d="' + M.neutral + '"/>' +
-    '<g class="fills">' + fills + '</g><g class="ovl"></g><path class="sel-o" d=""/><g class="tiles">' + tiles + '</g>';
+    '<g class="fills">' + fills + '</g><g class="ovl"></g><g class="ally-l"></g><path class="sel-o" d=""/><g class="tiles">' + tiles + '</g>';
   ui.tiles = {};
   ui.selDrawn = null;
   $$('.tile', svg).forEach(g => {
@@ -3524,8 +3524,23 @@ function mapRange(layer) {
 }
 function mapShade(g, rg) { return Math.max(0, Math.min(0.999, (g - rg[0]) / (rg[1] - rg[0]))); }
 
+// v64: alliances drawn as a dashed line between the two capitals' labels
+function renderAllyLines() {
+  const box = $('#map .ally-l');
+  if (!box) return;
+  const list = game.alliances || [];
+  const key = list.map(x => x.a + '-' + x.b).join(',');
+  if (box.dataset.k === key) return;
+  box.dataset.k = key;
+  box.innerHTML = list.map(x => {
+    const A = WORLD_MAP.regions[x.a], B = WORLD_MAP.regions[x.b];
+    if (!A || !B) return '';
+    return '<line x1="' + A.label[0] + '" y1="' + A.label[1] + '" x2="' + B.label[0] + '" y2="' + B.label[1] + '"/>';
+  }).join('');
+}
 function renderMap() {
   if (!game) return;
+  renderAllyLines();
   const layer = ui.layer;
   const rg = mapRange(layer);
   REGION_IDS.forEach(id => {
@@ -4519,6 +4534,7 @@ function renderSheet() {
     '<span class="band-mark" style="transform:translateX(' + (f.exact * 100).toFixed(1) + '%)"' + (f.blur > 0 || (certainMode(s.mode) && s.mode !== 'direct') ? ' hidden' : '') + '></span></div>' +
     (!certainMode(s.mode) ? '<p class="note small">' + esc(f.blur === 0 ? t('act.exactNote') : f.residual ? t('act.residualNote', { n: fmtPct(C.scanResidual) }) : t('act.blurNote', { n: fmtPct(f.blur) })) + '</p>' : '') +
     secretBlock +
+    closesNowLine(s, f) +
     (isWorld ? '<p class="small">' + esc(f.blur === 0 || certainMode(s.mode) ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
     (f.skipped ? '<p class="small warn">' + esc(t('act.skipped', { n: f.skipped })) + '</p>' : '') +
     (p.special && p.id !== 'datacenter' ? '' : '<h4>' + esc(t('act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
@@ -4682,6 +4698,13 @@ function expiringDuring(a, days) {
     if (answered.indexOf(ev.eventId) >= 0 && (!realm || realm.indexOf(ev.regionId) >= 0)) return false;
     return eventDeaths(game, ev).n >= 1;
   }).sort((x, y) => x.deadline - y.deadline);
+}
+// v64: said on every confirmation that answers a crisis: success closes it at once, not after the days
+function closesNowLine(s, f) {
+  if (s.target === 'world' || !f || !f.resolves || !f.resolves.length) return '';
+  const realm = realmOf(game, s.target);
+  const ev = game.events.find(e => f.resolves.indexOf(e.eventId) >= 0 && realm.indexOf(e.regionId) >= 0 && !EVENT[e.eventId].good);
+  return ev ? '<p class="small">' + esc(t('act.closesNow', { event: tx(EVENT[ev.eventId].name) })) + '</p>' : '';
 }
 // v63: the crisis you are answering expires while you act: if this attempt fails, there is no other
 function lastTryLine(a, days) {
