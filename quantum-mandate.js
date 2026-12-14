@@ -4683,10 +4683,19 @@ function expiringDuring(a, days) {
     return eventDeaths(game, ev).n >= 1;
   }).sort((x, y) => x.deadline - y.deadline);
 }
+// v63: the crisis you are answering expires while you act: if this attempt fails, there is no other
+function lastTryLine(a, days) {
+  if (a.target === 'world') return '';
+  const f = forecastAction(game, a, false), answered = f.resolves || [], realm = realmOf(game, a.target);
+  const ev = game.events.filter(e => answered.indexOf(e.eventId) >= 0 && realm.indexOf(e.regionId) >= 0 && !EVENT[e.eventId].good &&
+    e.deadline >= game.day && e.deadline - game.day < days).sort((x, y) => x.deadline - y.deadline)[0];
+  if (!ev) return '';
+  return '<p class="small bad-line expiring">' + esc(t('act.lastTry', { event: tx(EVENT[ev.eventId].name), d: Math.max(0, ev.deadline - game.day), n: days })) + '</p>';
+}
 function expiringLine(a, days) {
-  const list = expiringDuring(a, days);
-  if (!list.length) return '';
-  return '<p class="small bad-line expiring">' + esc(t('act.expiring', { n: days, list: joinList(list.map(ev => t('act.expiringOne', {
+  const list = expiringDuring(a, days), last = lastTryLine(a, days);
+  if (!list.length) return last;
+  return last + '<p class="small bad-line expiring">' + esc(t('act.expiring', { n: days, list: joinList(list.map(ev => t('act.expiringOne', {
     event: tx(EVENT[ev.eventId].name), region: tx(REGION[ev.regionId].name), d: Math.max(0, ev.deadline - game.day),
     dead: fmtDeaths(eventDeaths(game, ev).n) }))) })) + '</p>';
 }

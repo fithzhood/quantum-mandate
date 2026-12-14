@@ -520,3 +520,7 @@ Il bot (maggio 2049) ha detto con forza che tre bivi li sceglie sempre allo stes
 ## v62: singolare nella riga dei tentativi
 
 Segnalato dal bot: "Qui hai già imposto 1 volte: 1 fallite". Ora "una volta: una fallita", "3 volte: nessuna fallita".
+
+## v63: avviso di ultimo tentativo
+
+Dal diario del bot (uragano perso a Shigawa): la conferma non diceva che la crisi a cui rispondi scade mentre agisci. Ora una riga lo dice: se l'azione va a buon fine chiude subito la crisi (verificato: un consiglio accolto la chiude nello stesso istante), se va male la crisi scade prima di poter riprovare. La riga "Mentre agisci... scadono" continua a riguardare le altre crisi.
