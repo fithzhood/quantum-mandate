@@ -506,3 +506,13 @@ Intervista del 22 dic 2048 (partita del bot):
 - «Una riga 'tentativi qui'»: la scheda dell'imposizione dice quante volte si è già imposto in quella regione e quante sono fallite (`directTries`, `directFails`). Il numero della probabilità non cambia: il bot ne ha contato il 30% di fallimenti su circa 20 tiri all'80%, che è nel caso.
 - «Dove il governo locale accetta i consigli sotto il 20%, l'imposizione dovrebbe costare meno fiducia nel mondo»: lì il costo di fiducia mondiale scende al 40% (−0,4 invece di −1), e una riga dice perché. Non cambiano il costo di fiducia nella regione, la paura e l'odio.
 - «Il PIL negli effetti previsti delle politiche»: sotto gli effetti, una riga con la crescita del PIL in punti all'anno finché l'effetto dura, con gli stessi pesi del modello del PIL. Sono numeri piccoli (decimi di punto), ed è giusto: una singola politica sposta poco la crescita.
+
+## v61: i bivi riequilibrati, dall'intervista al bot
+
+Il bot (maggio 2049) ha detto con forza che tre bivi li sceglie sempre allo stesso modo, e aveva ragione: nei numeri una strada dominava.
+- Corrente razionata: "prima ospedali" vinceva su tutto (meno morti, prezzo solo economico). Ora l'economia si ferma davvero: PIL −5% nel paese (`opt.gdp`, nuovo). "Fabbriche" scende da 16 a 14 di tasso di morti.
+- Profughi al confine: "chiudi" non proteggeva niente. Ora aprire porta, fra 120 giorni, un rischio del 35% che il campo diventi scontri ed epidemia (tasso 14, odio +3). Morti attesi: aprire 9 + 0,35·14 ≈ 14, chiudere 12; aprire guadagna fiducia nel mondo. Un dilemma vero.
+- Pane o semente: la fame +10 fra 180 giorni non uccideva nessuno, perché le variazioni degli indicatori da sole non fanno morti (solo guerre, epidemie ed eventi). Ora "distribuisci" porta, fra 180 giorni, un rischio del 50% di carestia (tasso 12): morti attesi 6, pari a "semina" ma rimandati e incerti. Misurato su 300 tiri: 45%.
+- Meccanismo nuovo `risk` nelle opzioni: un azzardo che si risolve più tardi, con probabilità, morti stimati e conseguenze scritti sulla carta; alla scadenza la cronaca dice se è arrivato o se è passato (`riskDaily`).
+- Le persone: il bot le vede come "prove di carattere", e vanno bene se rare, ma la risposta giusta dovrebbe costare qualcosa. Al generale: avvertire il governo ha ora un rischio del 20% che il generale ci provi da solo entro 20 giorni (pace −4, paura +3, pochi morti). Il profeta resta com'è: smentirlo costa già fiducia.
+- Offerta di governo: la carta ora dice che accettare alza la paura in ogni altro paese (+1); il bot ha notato che mancava.

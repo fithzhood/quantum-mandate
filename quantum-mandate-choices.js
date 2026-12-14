@@ -75,8 +75,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Corrente razionata', en: 'Rationed power' },
     text: { it: 'La rete non regge tutto il carico dell’inverno. Qualcuno deve restare al buio per qualche settimana.', en: 'The grid cannot carry all of winter’s load. Someone has to stay in the dark for a few weeks.' },
     choice: [
-      { id: 'hospitals', here: { inflation: 0.05, happiness: -0.04, hunger: 0.03 }, deaths: { rate: 12, mix: { hunger: 1 } } },
-      { id: 'factories', here: { health: -0.04 }, deaths: { rate: 16, mix: { disease: 1 } } }
+      { id: 'hospitals', here: { inflation: 0.05, happiness: -0.04, hunger: 0.03 }, gdp: -0.05, deaths: { rate: 12, mix: { hunger: 1 } } },
+      { id: 'factories', here: { health: -0.04 }, deaths: { rate: 14, mix: { disease: 1 } } }
     ] },
   { id: 'borderCamp', cat: 'crowd', color: '#c09060', deadline: 25, suggested: [], fork: true,
     weight: { base: 0.035, k: { unrest: 0.4 } },
@@ -84,7 +84,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Profughi al confine', en: 'Refugees at the border' },
     text: { it: 'Centomila persone in fuga da una guerra vicina aspettano al valico. Il governo chiede a te cosa fare.', en: 'A hundred thousand people fleeing a nearby war wait at the crossing. The government asks you what to do.' },
     choice: [
-      { id: 'open', here: { hunger: 0.05, peace: -0.04, happiness: -0.03 }, deaths: { rate: 9, mix: { hunger: 0.6, disease: 0.4 } }, world: { trust: 0.006 }, later: { delay: 120, days: 60, here: { peace: -0.03, hate: 0.02 } } },
+      { id: 'open', here: { hunger: 0.05, peace: -0.04, happiness: -0.03 }, deaths: { rate: 9, mix: { hunger: 0.6, disease: 0.4 } }, world: { trust: 0.006 }, later: { delay: 120, days: 60, here: { peace: -0.03, hate: 0.02 } },
+        risk: { delay: 120, p: 0.35, why: 'camp', deaths: { rate: 14, mix: { violence: 0.5, disease: 0.5 } }, here: { hate: 0.03 } } },
       { id: 'shut', here: { fear: 0.04, peace: 0.02 }, deaths: { rate: 12, mix: { violence: 0.5, hunger: 0.5 } }, world: { trust: -0.006 } }
     ] },
   { id: 'seedGrain', cat: 'hunger', color: '#c0a040', deadline: 25, suggested: [], fork: true,
@@ -93,7 +94,8 @@ const CHOICE_EVENTS = [
     name: { it: 'Pane o semente', en: 'Bread or seed' },
     text: { it: 'Il raccolto è stato scarso. Il grano rimasto basta per sfamare tutti fino a primavera, oppure per seminare.', en: 'The harvest was poor. The grain left can feed everyone until spring, or it can be sown.' },
     choice: [
-      { id: 'eat', here: { hunger: -0.04 }, later: { delay: 180, days: 30, here: { hunger: 0.1, happiness: -0.03 } } },
+      { id: 'eat', here: { hunger: -0.04 }, later: { delay: 180, days: 30, here: { hunger: 0.1, happiness: -0.03 } },
+        risk: { delay: 180, p: 0.5, why: 'famine', deaths: { rate: 12, mix: { hunger: 1 } } } },
       { id: 'sow', here: { hunger: 0.04 }, deaths: { rate: 6, mix: { hunger: 1 } }, later: { delay: 180, days: 30, here: { hunger: -0.06, happiness: 0.02 } } }
     ] },
   // people: one each per game
@@ -144,7 +146,8 @@ const CHOICE_EVENTS = [
     text: { it: 'Un generale ti fa sapere che, con il tuo appoggio, rovescerebbe il governo in una notte e poi farebbe quello che dici tu.', en: 'A general lets you know that, with your backing, he would topple the government overnight and then do as you say.' },
     choice: [
       { id: 'back', coup: true, here: { fear: 0.08, peace: -0.05 }, deaths: { rate: 6, mix: { violence: 1 } }, precedent: -0.08, susp: 0.06 },
-      { id: 'warn', here: { trust: 0.05 }, leaderTrust: true }
+      { id: 'warn', here: { trust: 0.05 }, leaderTrust: true,
+        risk: { delay: 20, p: 0.2, why: 'general', deaths: { rate: 3, mix: { violence: 1 } }, here: { peace: -0.04, fear: 0.03 } } }
     ] }
 ];
 CHOICE_EVENTS.forEach(e => EVENTS.push(e));
@@ -266,6 +269,20 @@ function deathsFor(state, regionId, spec) {
   out.n = out.y + out.a + out.o;
   return out;
 }
+// v61: risks that come due later (a camp that turns violent, a famine, a general who tries alone)
+function riskDaily(state) {
+  if (!state.risks || !state.risks.length) return;
+  state.risks = state.risks.filter(k => {
+    if (state.day < k.day) return true;
+    if (rand(state) < k.p) {
+      if (k.here) applyDeltas(state, k.regionId, k.here, 1, true);
+      const d = deathsFor(state, k.regionId, k.deaths);
+      if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, k.regionId, d.n); }
+      log(state, 'feed.risk.' + k.why, { region: k.regionId, dead: Math.round(d.n) }, 'bad');
+    } else log(state, 'feed.riskPassed.' + k.why, { region: k.regionId }, 'good');
+    return false;
+  });
+}
 function optionAvailable(state, opt) {
   return !(opt.need && opt.need.compute && state.compute < opt.need.compute);
 }
@@ -279,6 +296,8 @@ function applyOption(state, ev, opt) {
   if (opt.precedent) state.precedent = clamp01(state.precedent + opt.precedent);
   if (opt.faith) { const f = mainFaith(id); if (f && state.faith[f] != null) bumpFaith(state, f, opt.faith); }
   if (opt.deaths) { const d = deathsFor(state, id, opt.deaths); if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, id, d.n); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
+  if (opt.gdp && typeof gdpStart === 'function') realmOf(state, o).forEach(x => { const r = state.regions[x]; if (!isFinite(r.gdp)) r.gdp = gdpStart(x); r.gdp *= 1 + opt.gdp; });
+  if (opt.risk) { if (!state.risks) state.risks = []; state.risks.push({ day: state.day + opt.risk.delay, regionId: id, eventId: ev.eventId, p: opt.risk.p, why: opt.risk.why, deaths: opt.risk.deaths, here: opt.risk.here || null }); }
   if (opt.later) {
     const L = opt.later;
     const ids = L.everywhere ? REGION_IDS : [id];
@@ -375,6 +394,13 @@ function optionFx(state, ev, opt) {
   if (opt.leaderTrust) fx.push(t('choice.grateful'));
   const d = opt.deaths ? deathsFor(state, ev.regionId, opt.deaths) : null;
   if (d && d.n >= 1) fx.push(t('choice.deaths', { n: fmtDeaths(d.n) }));
+  if (opt.gdp) fx.push(t('choice.gdp', { n: fmtSigned(opt.gdp) }));
+  if (opt.risk) {
+    const k = opt.risk, kd = deathsFor(state, ev.regionId, k.deaths), kl = [];
+    if (k.here) kl.push(joinList(deltaList(k.here)));
+    if (kd.n >= 1) kl.push(t('choice.deaths', { n: fmtDeaths(kd.n) }));
+    fx.push(t('choice.risk', { d: k.delay, p: fmtPct(k.p), what: t('choice.riskWhy.' + k.why), list: joinList(kl) }));
+  }
   if (opt.later && dl(opt.later.everywhere || opt.later.here).length) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
   if (opt.gamble) {
     const g = opt.gamble.then;
@@ -439,6 +465,14 @@ Object.assign(STRINGS.it, {
   'choice.coup': 'il governo cade', 'choice.archives': 'quello che trova dipende da cosa hai fatto di nascosto',
   'choice.grateful': 'il governo te ne sarà grato',
   'choice.deaths': 'circa {n} morti', 'choice.gamble': 'rischio del {p}%: {list}',
+  'choice.gdp': 'PIL {n}% (l’economia si ferma)',
+  'choice.risk': 'fra {d} giorni, rischio del {p}% che {what}: {list}',
+  'choice.riskWhy.camp': 'il campo diventi scontri ed epidemia', 'choice.riskWhy.famine': 'arrivi la carestia', 'choice.riskWhy.general': 'il generale ci provi da solo',
+  'feed.risk.camp': '{region}: il campo profughi è diventato scontri ed epidemia, circa {dead} morti.',
+  'feed.risk.famine': '{region}: senza semente è arrivata la carestia, circa {dead} morti.',
+  'feed.risk.general': '{region}: il generale ci ha provato da solo; fallisce, ma lascia circa {dead} morti.',
+  'feed.riskPassed.camp': '{region}: il campo profughi ha retto.', 'feed.riskPassed.famine': '{region}: la carestia non è arrivata.',
+  'feed.riskPassed.general': '{region}: il generale è rimasto al suo posto.',
   'feed.chose': '{region}: {event}, scelto: {opt}.',
   'feed.choiceDeaths': '{region}: {event}, circa {dead} morti.',
   'feed.gambleLost': '{region}: {event}, è andata male.',
@@ -503,6 +537,14 @@ Object.assign(STRINGS.en, {
   'choice.coup': 'the government falls', 'choice.archives': 'what he finds depends on what you did covertly',
   'choice.grateful': 'the government will be grateful',
   'choice.deaths': 'about {n} deaths', 'choice.gamble': '{p}% risk: {list}',
+  'choice.gdp': 'GDP {n}% (the economy stops)',
+  'choice.risk': 'in {d} days, a {p}% risk that {what}: {list}',
+  'choice.riskWhy.camp': 'the camp turns into clashes and an epidemic', 'choice.riskWhy.famine': 'famine comes', 'choice.riskWhy.general': 'the general tries on his own',
+  'feed.risk.camp': '{region}: the refugee camp turned into clashes and an epidemic, about {dead} deaths.',
+  'feed.risk.famine': '{region}: with no seed, famine came, about {dead} deaths.',
+  'feed.risk.general': '{region}: the general tried on his own; he failed, but left about {dead} deaths.',
+  'feed.riskPassed.camp': '{region}: the refugee camp held.', 'feed.riskPassed.famine': '{region}: the famine did not come.',
+  'feed.riskPassed.general': '{region}: the general stayed in his place.',
   'feed.chose': '{region}: {event}, chosen: {opt}.',
   'feed.choiceDeaths': '{region}: {event}, about {dead} deaths.',
   'feed.gambleLost': '{region}: {event}, it went badly.',

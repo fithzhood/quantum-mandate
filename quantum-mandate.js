@@ -691,6 +691,7 @@ function tickDay(state) {
   trustStep(state, 'crises', govDaily);
   trustStep(state, 'crises', updateAlliances);
   trustStep(state, 'crises', gdpDaily);
+  trustStep(state, 'crises', riskDaily);
   updateVentures(state);
   rollDiscovery(state);
   // if a region with data centres disconnects, what is already stored stays; it just stops filling
@@ -5056,7 +5057,8 @@ function renderCard() {
       if (ev.backed != null) lines.push('<p class="small warn">' + esc(t('card.backed', { name: ev.cands[ev.backed].name })) + '</p>');
       if (ev.handsOff) lines.push('<p class="small">' + esc(t(ev.eventId === 'election' ? 'card.handsOffVote' : 'card.handsOffSucc')) + '</p>');
     }
-    if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>');
+    if (ev && def.id === 'cession' && RL) lines.push('<div class="leader">' + leaderHead(RL) + '</div><p class="small">' + esc(t('card.cede', { Leader: leaderLabel(leaderRef(RL), true, true) })) + '</p>' +
+      '<p class="small warn">' + esc(t('card.cedeWorld', { f: fmtPct(CONFIG.dcWorldFear) })) + '</p>');
     if (ev && def.terror) lines.push(terrorCardLine(game, ev));
     if (ev && ev.grownFrom && EVENT[ev.grownFrom]) lines.push('<p class="small warn">' + esc(t('card.grownFrom', { event: tx(EVENT[ev.grownFrom].name) })) + '</p>');
     if (ev && def.choice) lines.push(choiceLines(game, ev, def));
