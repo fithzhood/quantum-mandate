@@ -616,3 +616,13 @@ details.fold .traits { margin-top: 6px; }
   .portrait.big { width: 96px; height: 96px; }
 }
 .card-queue { margin: 0; padding: 10px 16px 0; color: var(--warn); }
+
+/* v70: the player's ambition */
+.amb-pick { margin: 0 0 14px; }
+.amb-label { margin: 0 0 6px; color: var(--muted); font-size: .9rem; }
+.amb-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.amb-row .mode { padding: 6px 10px; font-size: .88rem; }
+.amb-pick p#amb-help { margin: 8px auto 0; max-width: 46ch; min-height: 3.9em; }
+#pane-world .amb-row { justify-content: flex-start; margin: 4px 0 8px; }
+.amb-now { color: var(--text); }
+.end-amb { color: var(--text); margin: 4px 0 18px; }

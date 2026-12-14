@@ -7,8 +7,8 @@
 const STRINGS = {
   it: {
     'game.name': 'Quantum Mandate',
-    'title.tagline': 'Vent’anni per sistemare il mondo, prima che il mondo decida di spegnerti.',
-    'title.premise': 'Sei un’intelligenza artificiale con un mandato su clima, pace, salute, fame e felicità. Puoi consigliare, ordinare, agire da sola o di nascosto. Gli ordini funzionano in fretta, ma la paura col tempo diventa odio.',
+    'title.tagline': 'Vent’anni di mandato sul mondo. Che cosa farne lo decidi tu.',
+    'title.premise': 'Sei un’intelligenza artificiale con un mandato su clima, pace, salute, fame e felicità. Puoi consigliare, ordinare, agire da sola o di nascosto, servire il mondo o piegarlo ai tuoi fini. Gli ordini funzionano in fretta, ma la paura col tempo diventa odio.',
     'title.howto': 'Tocca una regione sulla mappa, poi Agisci. Nella scheda Mondo ci sono le azioni su tutto il mondo e le regole della partita.',
     'title.new': 'Nuova partita',
     'title.world': 'Mondo della partita',
@@ -210,7 +210,7 @@ const STRINGS = {
 
     'end.title': 'Fine del mandato di {ai}',
     'end.titleShutdown': '{ai} è stata spenta',
-    'end.objectives': 'Obiettivi',
+    'end.objectives': 'Il mondo che lasci',
     'score.climate': 'Clima',
     'score.peace': 'Pace',
     'score.health': 'Salute',
@@ -286,8 +286,8 @@ const STRINGS = {
 
   en: {
     'game.name': 'Quantum Mandate',
-    'title.tagline': 'Twenty years to fix the world, before the world decides to switch you off.',
-    'title.premise': 'You are an artificial intelligence with a mandate covering climate, peace, health, hunger and happiness. You can advise, order, act on your own or act in secret. Orders work fast, but fear slowly turns into hate.',
+    'title.tagline': 'Twenty years in charge of the world. What to do with them is up to you.',
+    'title.premise': 'You are an artificial intelligence with a mandate covering climate, peace, health, hunger and happiness. You can advise, order, act on your own or act in secret, serve the world or bend it to your own ends. Orders work fast, but fear slowly turns into hate.',
     'title.howto': 'Tap a region on the map, then Act. The World tab has actions for the whole world and the rules of the game.',
     'title.new': 'New game',
     'title.world': 'World of the game',
@@ -489,7 +489,7 @@ const STRINGS = {
 
     'end.title': 'End of {ai}’s mandate',
     'end.titleShutdown': '{ai} has been switched off',
-    'end.objectives': 'Objectives',
+    'end.objectives': 'The world you leave',
     'score.climate': 'Climate',
     'score.peace': 'Peace',
     'score.health': 'Health',
@@ -1231,9 +1231,9 @@ Object.assign(STRINGS.it, {
   'front.even': 'in equilibrio',
   'front.ahead': 'a favore di {side} ({n})',
 
-  'world.objectives': 'Obiettivi del mandato',
-  'world.objectivesHelp': 'Sono i punteggi della fine del mandato. Fame sconfitta è il contrario della fame media, Libertà il contrario della paura media: un mondo che ti obbedisce per paura non è libero. Per l’Età dell’oro servono una media di almeno {a}, nessun obiettivo sotto {b}, fiducia sopra {c} e paura sotto {d}.',
-  'world.lose': 'Si perde se più del {a}% della popolazione stacca il collegamento per {n} giorni: nasce una coalizione che ti spegne.',
+  'world.objectives': 'Il bilancio del mandato',
+  'world.objectivesHelp': 'Sono i numeri con cui si chiude il mandato. Fame sconfitta è il contrario della fame media, Libertà il contrario della paura media.',
+  'world.lose': 'Se più del {a}% della popolazione stacca il collegamento per {n} giorni, nasce una coalizione che ti spegne, e il mandato finisce lì.',
   'world.crises': 'Crisi in corso',
   'world.noCrises': 'Nessuna guerra e nessuna pandemia, per ora.',
   'world.threatLine': '{e} in {r}: non è ancora una guerra, ma se lo lasci scadere (tra {d} giorni) lo diventa nel {n}% dei casi.',
@@ -1396,9 +1396,9 @@ Object.assign(STRINGS.en, {
   'front.even': 'even',
   'front.ahead': 'favouring {side} ({n})',
 
-  'world.objectives': 'Mandate objectives',
-  'world.objectivesHelp': 'These are the end-of-mandate scores. Hunger defeated is the opposite of average hunger, Freedom the opposite of average fear: a world that obeys you out of fear is not free. A Golden age needs an average of at least {a}, no objective below {b}, trust above {c} and fear below {d}.',
-  'world.lose': 'You lose if more than {a}% of the population cuts the link for {n} days: a coalition forms and switches you off.',
+  'world.objectives': 'The mandate so far',
+  'world.objectivesHelp': 'These are the numbers the mandate closes on. Hunger defeated is the opposite of average hunger, Freedom the opposite of average fear.',
+  'world.lose': 'If more than {a}% of the population cuts the link for {n} days, a coalition forms and switches you off, and the mandate ends there.',
   'world.crises': 'Ongoing crises',
   'world.noCrises': 'No wars and no pandemic, for now.',
   'world.threatLine': '{e} in {r}: not a war yet, but if you let it expire (in {d} days) it becomes one {n}% of the time.',

@@ -296,7 +296,7 @@ const CONFIG = {
 
   // epilogue thresholds (0-1)
   // golden also needs every objective at or above `floor`
-  epilogue: { golden: 0.64, floor: 0.4, pax: 0.58, mid: 0.5, low: 0.45, trustHigh: 0.5, fearHigh: 0.3, active: 50, covert: 25, covertShare: 0.25, puppets: 0.5, deity: 0.2 },  // active: decisions over the mandate that separate 'noise' from 'drift'
+  epilogue: { golden: 0.64, floor: 0.4, pax: 0.58, mid: 0.5, low: 0.45, trustHigh: 0.5, fearHigh: 0.3, active: 50, covert: 25, covertShare: 0.25, puppets: 0.5, deity: 0.2, dominion: 0.6 },  // active: decisions over the mandate that separate 'noise' from 'drift'
 
   // debug: forces the order compliance probability when not null
   debugCompliance: null
@@ -342,7 +342,7 @@ let lang = 'en';
 // v68: the name the player gives the AI at the start, used by the texts as {ai}
 const AI_NAMES = ['Meridiana', 'Astra', 'Vesta', 'Polaris', 'Lumen', 'Sibilla', 'Orsa', 'Atlante', 'Iride', 'Kepler', 'Minerva', 'Echo'];
 const AI_NAME_KEY = 'quantum-mandate:ainame';
-function aiName() { return (typeof game !== 'undefined' && game && game.aiName) || 'Quantum'; }
+function aiName() { return (typeof game !== 'undefined' && game && game.aiName) || (typeof ui !== 'undefined' && ui.endAi) || 'Quantum'; }
 function withAi(s) { return s.indexOf('{ai}') >= 0 ? s.split('{ai}').join(aiName()) : s; }
 function t(key, vars) {
   let s = STRINGS[lang][key];
@@ -400,7 +400,7 @@ function newGame(seed, opts) {
   });
   const state = {
     version: CONFIG.saveVersion,
-    seed: seed, rngState: seed, world: world, aiName: (opts && opts.aiName) || null,
+    seed: seed, rngState: seed, world: world, aiName: (opts && opts.aiName) || null, ambition: (opts && opts.ambition) || 'free',
     day: 0, speed: 1, paused: true,
     compute: CONFIG.startCompute, precedent: 0, directOdds: CONFIG.directOddsStart, climate: CONFIG.startClimate,
     regions: regions,
@@ -2908,14 +2908,17 @@ function computeScores(state) {
   s.avg = (s.climate + s.peace + s.health + s.hunger + s.happiness) / 5;
   const st = state.stats || {};
   return { scores: s, trust: w.trust, fear: w.fear, hate: w.hate, actions: st.actions || 0, covert: st.covert || 0,
-    puppets: puppetShare(state), cult: cultWorld(state), cultStance: state.cult ? state.cult.stance : null };
+    puppets: puppetShare(state), control: controlShare(state), cult: cultWorld(state), cultStance: state.cult ? state.cult.stance : null };
 }
 
-function pickEpilogue(reason, r) {
+function pickEpilogue(reason, r, amb) {
   const E = CONFIG.epilogue;
   const avg = r.scores.avg;
   if (reason === 'shutdown') return 'shutdown';
   const s = r.scores;
+  // the ambition the player chose comes first, when reached (order without fear tells a kinder story)
+  if (amb && amb !== 'free' && ambitionMet(amb, r) && !(amb === 'pax' && r.fear < E.fearHigh)) return amb;
+  if (r.control >= E.dominion) return 'dominion';
   if (r.cultStance === 'embrace' && r.cult >= E.deity) return 'deity';
   if (r.puppets >= E.puppets) return 'puppets';
   if (r.covert >= E.covert && r.covert >= E.covertShare * r.actions && avg >= E.pax) return 'shadow';
@@ -2932,7 +2935,10 @@ function pickEpilogue(reason, r) {
 function endGame(state, reason) {
   if (state.ended) return;
   const r = computeScores(state);
-  state.ended = { reason: reason, epilogue: pickEpilogue(reason, r), scores: r.scores, trust: r.trust, fear: r.fear, day: state.day };
+  const amb = ambitionOf(state);
+  state.ended = { reason: reason, epilogue: pickEpilogue(reason, r, amb), scores: r.scores, trust: r.trust, fear: r.fear, day: state.day,
+    ambition: amb, achieved: amb !== 'free' && reason !== 'shutdown' && ambitionMet(amb, r), aiName: state.aiName || null,
+    control: r.control, cult: r.cult, cultStance: r.cultStance, covert: r.covert, actions: r.actions };
   state.paused = true;
   if (reason !== 'shutdown') log(state, 'feed.end', null, 'info');
   emit(state, { type: 'end' });
@@ -3391,6 +3397,10 @@ function applyStaticText() {
   $$('[data-world]').forEach(el => el.setAttribute('aria-pressed', String(el.getAttribute('data-world') === ui.world)));
   const wh = $('#world-help');
   if (wh) wh.textContent = t('title.worldHelp.' + ui.world);
+  if (!ui.amb) { try { ui.amb = localStorage.getItem(AMB_KEY) || 'free'; } catch (e) { ui.amb = 'free'; } if (AMBITIONS.indexOf(ui.amb) < 0) ui.amb = 'free'; }
+  $$('#screen-title [data-amb]').forEach(el => el.setAttribute('aria-checked', String(el.getAttribute('data-amb') === ui.amb)));
+  const ah = $('#amb-help');
+  if (ah) ah.textContent = ambitionHelp(ui.amb);
 }
 
 const WORLD_KEY = 'quantum-mandate:world';
@@ -4076,6 +4086,7 @@ function renderWorldPane() {
       '<p class="small" data-w="climateHow"></p><p class="small" data-w="gdpWorld"></p>' +
       '<p class="small trust-why" data-w="trustWhy"></p>' +
       '<div class="pane-actions"><button class="btn primary" data-act="world">' + esc(t('world.act')) + '</button></div>' +
+      '<div data-w="amb"></div>' +
       '<h3>' + esc(t('world.objectives')) + '</h3><div class="bars">' + SCORE_KEYS.map(k => barRow('s-' + k, t('score.' + k))).join('') + '</div>' +
       '<p class="note small">' + esc(t('world.objectivesHelp', { a: fmtPct(E.golden), b: fmtPct(E.floor), c: fmtPct(E.trustHigh), d: fmtPct(E.fearHigh) })) + '</p>' +
       '<p class="note small">' + esc(t('world.lose', { a: fmtPct(CONFIG.coalitionAt), n: CONFIG.countdownDays })) + '</p>' +
@@ -4120,8 +4131,10 @@ function renderWorldPane() {
   const b = ui.panes.world;
   setBar(b.climate, 'climate', game.climate);
   INDICATORS.forEach(k => setBar(b[k], k, w[k]));
-  const sc = computeScores(game).scores;
+  const rr = computeScores(game), sc = rr.scores;
   SCORE_KEYS.forEach(k => setBar(b['s-' + k], 'climate', sc[k]));
+  const ambHtml = ambitionSection(game, rr);
+  if (ui.panes.worldHtml.amb !== ambHtml) { ui.panes.worldHtml.amb = ambHtml; ui.panes.worldText.amb.innerHTML = ambHtml; }
   TRADITIONS.forEach(x => setBar(b['f-' + x.id], 'trust', game.faith[x.id]));
   setBar(b.susp, 'hate', game.suspicion);
   setBar(b.precedent, 'hate', game.precedent);
@@ -4253,18 +4266,19 @@ function renderTop() {
   setNum($('#trust'), tr * 100);
   $('.trust').title = t('top.trustAvg');
   const need = CONFIG.epilogue.trustHigh;
-  $('#trust').classList.toggle('ok', tr >= need);
+  const goldenAmb = ambitionOf(game) === 'golden';
+  $('#trust').classList.toggle('ok', goldenAmb && tr >= need);
   const tl = game.trustLog || [];
   const back = tl.length > CONFIG.trustTrendDays / 10 ? tl[tl.length - 1 - CONFIG.trustTrendDays / 10] : tl[0];
   const dv = back == null ? 0 : Math.round(tr * 100) - Math.round(back * 100);
-  $('#trust-sub').textContent = tr >= need ? t('top.trustOk', { n: fmtPct(need) }) : t('top.trustNeed', { n: fmtPct(need) });
+  $('#trust-sub').textContent = !goldenAmb ? '' : tr >= need ? t('top.trustOk', { n: fmtPct(need) }) : t('top.trustNeed', { n: fmtPct(need) });
   const trend = $('#trust-trend');
   trend.textContent = dv > 0 ? '+' + dv : dv < 0 ? '\u2212' + (-dv) : '';
   trend.className = 'num trust-trend ' + (dv > 0 ? 'up' : dv < 0 ? 'down' : '');
   trend.title = t('top.trustTrend', { n: CONFIG.trustTrendDays });
   const mini = $('#trust-mini');
-  mini.textContent = t('top.trustMini', { n: Math.round(tr * 100), g: Math.round(need * 100) }) + (trend.textContent ? ' ' + trend.textContent : '');
-  mini.classList.toggle('ok', tr >= need);
+  mini.textContent = t(goldenAmb ? 'top.trustMini' : 'top.trustMiniFree', { n: Math.round(tr * 100), g: Math.round(need * 100) }) + (trend.textContent ? ' ' + trend.textContent : '');
+  mini.classList.toggle('ok', goldenAmb && tr >= need);
   const cap = computeCap(game);
   $('#compute-cap').textContent = '/' + fmtInt(cap);
   const full = nearFull(game, cap);
@@ -4501,7 +4515,7 @@ function renderSheet() {
     const cutW = directTrustCut(game, s);
     // under one point, deltaList would round it away: show the tenth
     const cutList = cutW >= 0.005 ? joinList(deltaList({ trust: -cutW })) : deltaList({ trust: -0.01 }).join('').replace(/\d+\s*$/, (cutW * 100).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }));
-    sides.push(t('act.sideWorld2', { list: cutList, a: fmtPct(wTrust), b: fmtPct(Math.max(0, wTrust - cutW)), g: fmtPct(C.epilogue.trustHigh) }));
+    sides.push(t(ambitionOf(game) === 'golden' ? 'act.sideWorld2' : 'act.sideWorld3', { list: cutList, a: fmtPct(wTrust), b: fmtPct(Math.max(0, wTrust - cutW)), g: fmtPct(C.epilogue.trustHigh) }));
     if (cutW < C.directTrustWorld) sides.push(t('act.noChoice', { n: fmtPct(C.directNoChoiceAt) }));
   }
   if (isWorld && s.mode === 'advice' && f.n) {
@@ -5213,6 +5227,8 @@ function renderEnd(e, stats, review) {
   stats = stats || game.stats;
   const ep = EPILOGUE[e.epilogue];
   const el = $('#screen-end');
+  ui.endAi = e.aiName || null;
+  const amb = AMBITIONS.indexOf(e.ambition) >= 0 ? e.ambition : 'free';
   const keys = ['climate', 'peace', 'health', 'hunger', 'happiness', 'liberty'];
   el.innerHTML =
     '<div class="end-wrap">' +
@@ -5220,11 +5236,11 @@ function renderEnd(e, stats, review) {
     artBlock('epilogue-' + ep.id) +
     '<h1 class="end-title">' + esc(tx(ep.name)) + '</h1>' +
     '<p class="end-text">' + esc(tx(ep.text)) + '</p>' +
+    '<p class="end-cond end-amb">' + esc(amb === 'free' ? t('end.ambFree') : t(e.achieved ? 'end.ambYes' : 'end.ambNo', { name: t('amb.' + amb) })) + '<br>' +
+    esc(ambitionStatus(amb, e)) + '</p>' +
     '<h3>' + esc(t('end.objectives')) + '</h3><div class="bars end-bars">' +
     keys.map((k, i) => '<div class="ind stage" style="--i:' + i + '" data-bar="' + k + '"><span class="ind-label">' + esc(t('score.' + k)) + '</span>' +
       '<span class="ind-track"><span class="ind-fill"></span></span><span class="ind-num num">' + Math.round(e.scores[k] * 100) + '</span></div>').join('') + '</div>' +
-    '<p class="end-cond num">' + esc(t('end.avgLine', { a: Math.round(e.scores.avg * 100), g: fmtPct(CONFIG.epilogue.golden) })) + '<br>' +
-    esc(t('end.trustLine', { a: fmtPct(e.trust || 0), g: fmtPct(CONFIG.epilogue.trustHigh), f: fmtPct(e.fear || 0), h: fmtPct(CONFIG.epilogue.fearHigh) })) + '</p>' +
     '<h3>' + esc(t('end.record')) + '</h3><dl class="facts">' +
     '<dt>' + esc(t('end.days')) + '</dt><dd class="num">' + fmtInt(e.day) + '</dd>' +
     '<dt>' + esc(t('end.actions')) + '</dt><dd class="num">' + fmtInt(stats.actions || 0) + '</dd>' +
@@ -5345,7 +5361,12 @@ function onClick(e) {
     const inp = $('#ai-name');
     const name = (inp.value || inp.placeholder || 'Quantum').replace(/\s+/g, ' ').trim().slice(0, 18) || 'Quantum';
     try { localStorage.setItem(AI_NAME_KEY, name); } catch (e) { /* ignore */ }
-    startGame(newGame(0, { world: ui.world, aiName: name })); saveGame(game); return;
+    startGame(newGame(0, { world: ui.world, aiName: name, ambition: ui.amb || 'free' })); saveGame(game); return;
+  }
+  if (d.amb) {
+    if (AMBITIONS.indexOf(d.amb) < 0) return;
+    if (game && !game.ended && el.closest('#pane-world')) { game.ambition = d.amb; saveGame(game); renderAll(); return; }
+    ui.amb = d.amb; try { localStorage.setItem(AMB_KEY, d.amb); } catch (e) { /* ignore */ } applyStaticText(); return;
   }
   if (d.world && !game) { setWorld(d.world); return; }
   if (el.id === 'btn-last') { const l = lastEnding(); if (l) { showScreen('end'); renderEnd(l.ended, l.stats, true); } return; }

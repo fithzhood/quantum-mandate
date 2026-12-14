@@ -576,3 +576,15 @@ Il bot ha anche detto che le squadre di pronto intervento sono finite a Kahal in
 - **L'interruttore "Se lo ignorano, imponi" si spegne a ogni nuova azione.** Prima restava acceso dall'azione precedente: ad Ashmere aveva imposto un'occasione che il bot non voleva.
 - **Le carte fanno la fila.** Se durante un'azione lunga nascono più eventi, prima ogni carta copriva quella di prima e si vedeva solo l'ultima. Ora le carte aspettano in fila e si aprono una dopo l'altra, con la riga "Dopo questa, altre 2 carte in attesa". Una carta che non può aspettare (la setta da affrontare, il data center chiuso) passa davanti.
 - **Le conferme dicono dove si agisce**: "Conferma: Squadre di pronto intervento, Lorovia". Il bot aveva mandato le squadre a Kahal: la carta degli incendi copriva Lorovia sulla mappa, il tocco era finito sulla carta e la regione selezionata era rimasta Kahal.
+
+## v70: l'ambizione la sceglie il giocatore
+
+L'autore: "toglierei l'obiettivo della partita [...] che sia lui a scegliere il suo goal. se vuole arrivare a skynet deve essere libero di farlo e non considerare il finale una sconfitta perché non ha raggiunto l'età dell'oro".
+
+- **Non c'è più un obiettivo fisso.** Sul titolo, sotto la scelta del mondo, si sceglie un'ambizione: Nessuna (di serie), Età dell'oro, Ordine, Dominio, Divinità, Mano invisibile. Ognuna dice in una riga che cosa chiede. Si può cambiare quando si vuole dal pannello Mondo, che mostra a che punto si è.
+- **Il finale racconta, l'ambizione dice se l'hai avuto.** Sulla schermata finale le righe "Per l'Età dell'oro serve..." sono sostituite da "La tua ambizione era Dominio: l'hai raggiunta" e dalla misura. "Obiettivi" diventa "Il mondo che lasci". Se l'ambizione scelta è raggiunta, il finale è quello: per esempio Divinità o Mano invisibile anche se valgono altre condizioni. Ordine raggiunto senza paura lascia il finale che spetta, quasi sempre Età dell'oro o Mandato rinnovato, perché il testo della Pax parla di un mondo zitto per paura.
+- **Nuovo finale: Il dominio.** Si ha quando almeno il 60% dell'umanità vive sotto governi che ti hanno ceduto il potere o che hai messo tu: governi ceduti e fantocci insieme. Arriva anche senza averlo scelto, ed è prima del Teatro dei fantocci. Non ha ancora un'immagine, e la schermata finale per ora non mostra la cornice vuota.
+- **Fiducia in alto:** "serve 50 per l'Età dell'oro" compare solo se l'ambizione è l'Età dell'oro. Negli altri casi si legge solo "fiducia 40". Lo stesso vale per la nota sotto le azioni dirette.
+- **Il titolo non presuppone più un fine buono:** "Vent'anni di mandato sul mondo. Che cosa farne lo decidi tu." La premessa aggiunge "servire il mondo o piegarlo ai tuoi fini". Spariscono anche "Obiettivi del mandato" (diventa "Il bilancio del mandato") e "Si perde se..." (lo spegnimento è un finale come gli altri).
+- **L'icona delle Impostazioni**, dove sta "Salva e torna al titolo", sembrava un sole e il bot l'ha cercata invano: ora sono due cursori.
+- La schermata finale rivista dal titolo usa il nome dato all'IA, non più "Quantum".
