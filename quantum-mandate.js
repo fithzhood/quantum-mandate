@@ -2586,6 +2586,7 @@ function applyAction(state, a) {
     }
     const exposed = ok && secret ? secretRoll(state, o, p, a.mode, actor) : false;
     results.push({ id: o, ok: ok, exposed: exposed });
+    if (secret && !world && a.mode === 'covert' && typeof storyReact === 'function') storyReact(state, p.id, o, exposed);
     if (a.mode === 'direct' && !world) { const rr = state.regions[o]; rr.directTries = (rr.directTries || 0) + 1; if (!ok) rr.directFails = (rr.directFails || 0) + 1; }
     if (!world) {
       const hasGains = gains && Object.keys(gains).some(k => Math.round(gains[k] * 100) !== 0);
@@ -4491,9 +4492,10 @@ function policyButton(s, q) {
   const qa = { target: s.target, policyId: q.id, mode: m.indexOf(s.mode) >= 0 ? s.mode : (m.indexOf('advice') >= 0 ? 'advice' : m[0]) };
   const closes = (s.target === 'world' ? REGION_IDS.filter(id => game.regions[id].connected) : realmOf(game, s.target)).some(id =>
     game.events.some(ev => ev.regionId === id && EVENT[ev.eventId].suggested.indexOf(q.id) >= 0));
-  return '<button class="policy' + (q.hard || q.shadow ? ' hard' : '') + '" role="radio" aria-checked="' + (q.id === s.policyId) + '" data-policy="' + q.id + '">' +
+  return '<button class="policy' + (q.hard || q.shadow ? ' hard' : '') + (q.id === 'takeover' ? ' offer' : '') + '" role="radio" aria-checked="' + (q.id === s.policyId) + '" data-policy="' + q.id + '">' +
     '<span class="pname">' + esc(tx(q.name)) + (q.hard ? '<span class="tag">' + esc(t('act.hard')) + '</span>' : '') +
-    (closes ? '<span class="tag closes">' + esc(t('act.closesTag')) + '</span>' : '') + '</span>' +
+    (closes ? '<span class="tag closes">' + esc(t('act.closesTag')) + '</span>' : '') +
+    (q.id === 'takeover' ? '<span class="tag offer">' + esc(t('act.offerTag')) + '</span>' : '') + '</span>' +
     '<span class="pcost num">' + actionCost(game, qa) + '</span></button>';
 }
 
@@ -4545,7 +4547,8 @@ function renderSheet() {
   const list = sheetPolicies(s.target);
   // the shadow group: what only works in secret, and what a puppet does for you
   const dark = q => q.shadow || q.id === 'puppet' || q.id === 'invade';
-  const plain = list.filter(q => !dark(q)), shadow = list.filter(dark);
+  // v74: when a head of state offers you the government, the offer comes first and across the whole row
+  const plain = list.filter(q => !dark(q)).sort((a, b) => (b.id === 'takeover') - (a.id === 'takeover')), shadow = list.filter(dark);
 
   let secretBlock = '';
   if (secret && !isWorld && !aiRuled) {

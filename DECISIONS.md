@@ -614,3 +614,17 @@ Custode lo ha mostrato con i numeri: un fantoccio e due elezioni truccate gli so
 - **Ogni fantoccio rende il successivo più caro**: +50% per ognuno che hai già.
 - Una volta insediato, il fantoccio resta com'è: decisioni al prezzo di un consiglio, e una caduta pesante se viene scoperto.
 - **Dopo «Finanzia» la carta non resta aperta.** L'autore: "non capisco perché dopo aver finanziato rimane la finestra con l'opzione di finanziare di nuovo". La fila delle carte della v69 metteva l'esito («Impresa riuscita») in attesa dietro la carta aperta dell'impresa, che restava con il pulsante «Finanzia» e il calcolo di prima. Ora l'esito prende il posto della carta della stessa impresa.
+
+## v74: i personaggi reagiscono alle mosse nascoste
+
+Custode, secondo anno di gioco sporco: "il mondo non se n'è accorto: niente inchieste, niente personaggi che mi accusano [...] mi aspettavo che il giornalista o il generale si facessero vivi proprio per le mie mosse nascoste". L'autore: "falli reagire".
+
+- **Ogni operazione nascosta la nota qualcuno.**
+  - Il giornalista Okafor anticipa la sua chiamata dopo la seconda operazione nascosta, o subito se una viene scoperta. Arriva nella regione dove l'ha portato la pista.
+  - Il generale Montalvo la anticipa quando insedi un fantoccio, trucchi un'elezione o organizzi un incidente.
+  - L'hacker Falena la anticipa quando il sospetto passa 30.
+  - Senza mosse nascoste le chiamate restano dove il caso le aveva messe.
+- **La chiamata comincia con quello che hanno visto**, nella stessa battuta: "Brasile: è sui giornali da stamattina. Adesso voglio sentire la tua versione.", "Russia: un governo nuovo in una settimana...", "Lasci tracce, {ai}...". Se il personaggio è già comparso, si anticipa la sua chiamata successiva.
+- **Tempi:** una chiamata anticipata arriva fra 12 e 40 giorni, e fra due chiamate di storia ne bastano 45 invece di 120, perché la reazione non arrivi un anno dopo il fatto. Le chiamate restano una alla volta.
+- Le battute cominciano con il nome del paese seguito dai due punti, come le righe della cronaca: così non sbagliano l'articolo ("in Stati Uniti") con nessun paese, vero o inventato.
+- **«Accetta il governo» si vede quando c'è.** L'autore: "metti in evidenza l'azione accetta il governo quando disponibile". Quando un capo di stato ti offre il governo, la voce si sposta in cima all'elenco delle politiche e occupa tutta la riga, con un fondo suo e l'etichetta "Te lo offrono adesso". Prima era una casella qualunque fra Data center e Stampa di moneta.

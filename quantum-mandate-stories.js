@@ -22,7 +22,12 @@ const STORY_CONFIG = {
   renewed: { trust: 0.05, precedent: -0.05 },
   limitedCost: 1.25,     // actions cost this much more after a limited mandate
   reprieve: 365, reprieveTrust: 0.5,   // after a vote to switch you off: a year to bring world trust to 50
-  rival: { drain: 0.12, drainVarga: 0.2 }   // share of compute regeneration the rival machine takes
+  rival: { drain: 0.12, drainVarga: 0.2 },   // share of compute regeneration the rival machine takes
+  // v74: the cast notices what you do in the dark. A reaction brings a character's next call forward
+  // to [soon] days, with a shorter gap after the last story card; the journalist after `okafor` covert
+  // operations (at once if one is exposed), the general after a puppet or a rigged election, the hacker
+  // when suspicion passes `falena`.
+  react: { soon: [12, 40], gap: 45, okafor: 2, falena: 0.3, montalvo: ['puppet', 'rigged', 'accident'] }
 };
 
 // The cast: fixed names and faces. pic = cell of assets/img/cast.webp (4x4: 0-7 calm, 8-15 hostile).
@@ -317,10 +322,10 @@ function storyDaily(state) {
     if (home) { const ev = spawnEvent(state, EVENT.conference, home); if (ev) { ev.story = 'conf'; st.lastCard = state.day; } }
     return;
   }
-  if (storyOpen(state) || state.day - st.lastCard < S.gap || !st.queue.length) return;
+  if (storyOpen(state) || !st.queue.length) return;
   st.queue.sort((a, b) => a.day - b.day);
   const q = st.queue[0];
-  if (q.day > state.day) return;
+  if (q.day > state.day || state.day - st.lastCard < (q.react ? S.react.gap : S.gap)) return;
   const c = castOf(state, q.cast);
   let region = c.region && state.regions[c.region] && state.regions[c.region].connected ? c.region : castHome(state, q.cast);
   const def = EVENT[q.node];
@@ -329,6 +334,7 @@ function storyDaily(state) {
   const ev = spawnEvent(state, def, region);
   if (!ev) return;
   ev.story = q.cast;
+  if (q.react) ev.react = q.react;
   c.region = c.region || region; c.met = true; c.last = q.node; c.lastDay = state.day;
   if (c.mood == null) c.mood = 'neutral';
   if (def.meets) { const m = castOf(state, def.meets); if (!m.met) { m.met = true; m.mood = m.mood || 'neutral'; m.region = m.region || region; m.last = q.node; m.lastDay = state.day; } }
@@ -742,6 +748,25 @@ const STORY_SAY = {
   afterVote: { it: 'Ho vinto, e non mi basta. Non voglio spegnerti: voglio che tu impari a fermarti. Facciamo un patto.', en: 'I won, and it isn’t enough. I don’t want to switch you off: I want you to learn to stop. Let’s make a pact.' },
   mMovement: { it: 'Si chiama Spegnete. Ogni volta che imponi qualcosa mi porti cento iscritti. Continua pure.', en: 'It’s called Switch it off. Every time you impose something you bring me a hundred members. Carry on.' }
 };
+// v74: a covert operation, seen by the cast. kind: the policy id; o: where; exposed: it came out
+function storyReact(state, kind, o, exposed) {
+  const st = storyInit(state), R = STORY_CONFIG.react;
+  st.dark = (st.dark || 0) + 1;
+  const pull = (cast, why) => {
+    const q = st.queue.filter(x => x.cast === cast).sort((a, b) => a.day - b.day)[0];
+    if (!q || q.react) return;
+    const soon = state.day + R.soon[0] + Math.round(rand(state) * (R.soon[1] - R.soon[0]));
+    if (q.day > soon) q.day = soon;
+    q.react = { why: why, region: o };
+    // the journalist first shows up where the trail led
+    const c = castOf(state, cast);
+    if (cast === 'okafor' && !c.met && state.regions[o] && state.regions[o].connected && !state.regions[o].aiRule) c.region = o;
+  };
+  if (exposed || st.dark >= R.okafor) pull('okafor', exposed ? 'exposed' : 'covert');
+  if (R.montalvo.indexOf(kind) >= 0) pull('montalvo', kind);
+  if (state.suspicion >= R.falena) pull('falena', 'traces');
+}
+
 function storyCallHtml(state, ev, def) {
   const conf = def.story === 'conf';
   const k = CAST_BY[def.story], c = conf ? null : castOf(state, def.story);
@@ -754,7 +779,8 @@ function storyCallHtml(state, ev, def) {
   return '<div class="call">' +
     '<p class="call-bar small"><span class="call-dot" aria-hidden="true"></span>' + esc(t(conf ? 'call.conf' : 'call.from', { region: tx(REGION[ev ? ev.regionId : def.regionId || REGION_IDS[0]].name) })) + '</p>' +
     '<div class="call-head">' + head + '</div>' +
-    (say ? '<p class="call-say">' + esc(tx(say)) + '</p>' : '') +
+    // v74: a call brought forward by what you did opens with what they saw, in the same breath
+    ((say || (ev && ev.react)) ? '<p class="call-say">' + esc((ev && ev.react && REGION[ev.react.region] ? t('react.' + ev.react.why, { region: tx(REGION[ev.react.region].name) }) + (say ? ' ' : '') : '') + (say ? tx(say) : '')) + '</p>' : '') +
     '<p class="small muted">' + esc(tx(def.text)) + '</p>' +
     (conf ? conferenceLines(state) : storyExtras(state, def)) +
     (ev ? choiceLines(state, ev, def) : '<p class="small muted">' + esc(t('call.ended')) + '</p>') +
@@ -772,4 +798,21 @@ Object.assign(STRINGS.en, {
   'call.from': 'Call from {region}', 'call.conf': 'Live link with the review conference',
   'call.hold': 'Put on hold', 'call.ended': 'Call ended.', 'call.ifSilent': 'If you don’t answer in time: {opt}.',
   'story.rivalAgain': 'It is not the first: years ago a private lab tried the same.'
+});
+
+Object.assign(STRINGS.it, {
+  'react.covert': '{region}: decisioni che nessuno ha firmato. Ho seguito la pista fin lì. Sei stata tu?',
+  'react.exposed': '{region}: è sui giornali da stamattina. Adesso voglio sentire la tua versione.',
+  'react.puppet': '{region}: un governo nuovo in una settimana, e nessuno che protesta. Ho visto come lavori. Parliamo la stessa lingua.',
+  'react.rigged': '{region}: elezioni andate esattamente come volevi tu. Io so riconoscere un lavoro pulito.',
+  'react.accident': '{region}: un capo morto proprio al momento giusto. Giusto per te. Io agli incidenti non credo.',
+  'react.traces': 'Lasci tracce, {ai}. Le ho viste io, e c’è chi cerca meglio di me.'
+});
+Object.assign(STRINGS.en, {
+  'react.covert': '{region}: decisions nobody signed. I followed the trail all the way there. Was it you?',
+  'react.exposed': '{region}: it has been in the papers since this morning. Now I want your side of it.',
+  'react.puppet': '{region}: a new government in a week, and nobody protesting. I saw how you work. We speak the same language.',
+  'react.rigged': '{region}: an election that went exactly the way you wanted. I know clean work when I see it.',
+  'react.accident': '{region}: a leader who died at just the right moment. Right for you. I don’t believe in accidents.',
+  'react.traces': 'You leave traces, {ai}. I saw them, and there are people who look harder than I do.'
 });
