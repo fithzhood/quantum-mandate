@@ -4529,7 +4529,7 @@ function renderSheet() {
     (s.mode === 'direct' ? '<p class="small warn">' + esc(t('act.directFail', { n: fmtPct(C.directFailLoss), c: Math.round(Math.max(0, game.compute - f.cost) * C.directFailLoss) })) + '</p>' +
       '<p class="note small">' + esc(t('act.directOddsNote', { n: fmtPct(C.directOddsStep), m: fmtPct(C.directOddsFailStep) })) + '</p>' +
       (!isWorld ? '<p class="small">' + esc(t('act.failDays', { n: C.directFailDays, d: actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' }) })) + '</p>' : '') +
-      (!isWorld && game.regions[s.target].directTries ? '<p class="small">' + esc(t('act.triesHere', { n: game.regions[s.target].directTries, f: game.regions[s.target].directFails || 0 })) + '</p>' : '') : '') +
+      (!isWorld && game.regions[s.target].directTries ? '<p class="small">' + esc(triesLine(game.regions[s.target])) + '</p>' : '') : '') +
     (s.mode === 'order' && !p.special ? '<p class="small">' + esc(t('act.orderNow', { n: fmtPct(C.orderImmediate), p: fmtPct(C.orderPrecedent) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
     deathsBlock(f.failDeaths, certainMode(s.mode) && s.mode !== 'direct' ? (f.failWar ? 'deaths.warGoesOn' : 'deaths.ifExpires') : (f.failWar ? 'deaths.ifFailsWar.' : 'deaths.ifFails.') + s.mode) +
@@ -4638,6 +4638,10 @@ function directNoChoice(state, a) {
   return successChance(state, o, a.policyId, 'advice') < CONFIG.directNoChoiceAt;
 }
 function directTrustCut(state, a) { return CONFIG.directTrustWorld * (directNoChoice(state, a) ? CONFIG.directNoChoiceTrust : 1); }
+function triesLine(r) {
+  const n = r.directTries || 0, f = r.directFails || 0;
+  return t(n === 1 ? 'act.triesOne' : 'act.triesHere', { n: n }) + ' ' + t(f === 0 ? 'act.failsNone' : f === 1 ? 'act.failsOne' : 'act.fails', { f: f });
+}
 // days actually spent: a failed imposition is known sooner
 function spentDays(a, results) {
   const d = actionDays(a);

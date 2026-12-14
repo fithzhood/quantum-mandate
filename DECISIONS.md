@@ -516,3 +516,7 @@ Il bot (maggio 2049) ha detto con forza che tre bivi li sceglie sempre allo stes
 - Meccanismo nuovo `risk` nelle opzioni: un azzardo che si risolve più tardi, con probabilità, morti stimati e conseguenze scritti sulla carta; alla scadenza la cronaca dice se è arrivato o se è passato (`riskDaily`).
 - Le persone: il bot le vede come "prove di carattere", e vanno bene se rare, ma la risposta giusta dovrebbe costare qualcosa. Al generale: avvertire il governo ha ora un rischio del 20% che il generale ci provi da solo entro 20 giorni (pace −4, paura +3, pochi morti). Il profeta resta com'è: smentirlo costa già fiducia.
 - Offerta di governo: la carta ora dice che accettare alza la paura in ogni altro paese (+1); il bot ha notato che mancava.
+
+## v62: singolare nella riga dei tentativi
+
+Segnalato dal bot: "Qui hai già imposto 1 volte: 1 fallite". Ora "una volta: una fallita", "3 volte: nessuna fallita".
