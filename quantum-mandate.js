@@ -3764,6 +3764,15 @@ function leaderLabel(ref, article, cap) {
   return s;
 }
 function regimeLower(id) { const n = tx(REGIMES[id].name); return id === 'ai' ? n.charAt(0).toLowerCase() + n.slice(1) : n.toLowerCase(); }
+// v71: who governs the target, in the empty corner of the action sheet's header
+function sheetLeader(target) {
+  if (!target || target === 'world' || !game.regions[target]) return '';
+  const r = game.regions[ownerOf(game, target)], L = r.leader;
+  if (r.aiRule) return '<div class="sheet-leader"><span class="portrait none" aria-hidden="true"></span><strong>' + esc(t('ally.ai')) + '</strong></div>';
+  if (!L) return '';
+  return '<div class="sheet-leader">' + portrait(L) + '<strong>' + esc(leaderLabel(leaderRef(L), false, true)) + '</strong>' +
+    '<span class="small muted">' + esc(r.puppet || L.puppet ? t('act.puppetTag') : persName(L.pers, L.g)) + '</span></div>';
+}
 function persName(id, g) { const n = PERS[id].name; return lang === 'it' ? n.it[g] : n.en; }
 function portrait(L, cls) {
   const sheet = L.pic >= 16 ? L.look + '-2' : L.look;
@@ -4547,7 +4556,7 @@ function renderSheet() {
     (puppet ? ' <span class="tag puppet-tag">' + esc(t('act.puppetTag')) + '</span>' : '') +
     (!isWorld && warOf(game, s.target) ? ' <span class="tag">' + esc(t('act.warTag')) + '</span>' : '') + '</h2>' +
     (targetSub ? '<span class="meta">' + esc(targetSub) + '</span>' : '') +
-    (s.answers && EVENT[s.answers] ? '<span class="meta answers">' + esc(t('act.answers', { event: tx(EVENT[s.answers].name) })) + '</span>' : '') + sheetStance(s.target) + '</div>' +
+    (s.answers && EVENT[s.answers] ? '<span class="meta answers">' + esc(t('act.answers', { event: tx(EVENT[s.answers].name) })) + '</span>' : '') + sheetStance(s.target) + '</div>' + sheetLeader(s.target) +
     '<button class="icon-btn" data-close aria-label="' + esc(t('aria.close')) + '">' + ICONS.close + '</button></header>' +
     '<div class="sheet-scroll"><div class="sheet-cols"><div class="col">' +
     '<h3>' + esc(t('act.policy')) + '</h3><div class="policies" role="radiogroup">' + plain.map(q => policyButton(s, q)).join('') + '</div>' +
