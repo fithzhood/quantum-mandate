@@ -601,3 +601,16 @@ Segnalazione del bot (Custode, dicembre 2031): aveva comprato la prevenzione Fam
 ## v72: il capo di stato nel foglio delle azioni
 
 L'autore: "in questa pagina, in alto c'è tutto lo spazio per mettere il governante della regione in cui si agisce". Nell'intestazione del foglio delle azioni, tra il nome della regione e la X, c'erano un ritratto e due righe vuote. Ora ci sono il ritratto del capo, il titolo con il nome e la personalità, oppure "fantoccio" se risponde a te. Dove governi tu compare "Governato da {ai}". Per le azioni mondiali non compare niente.
+
+## v73: il conto alla rovescia della minaccia globale
+
+L'autore: "perché tempesta solare non ha la scadenza?". Era un bug. La riga della grande impresa o minaccia compare in due elenchi, il pannello Eventi e l'elenco laterale, e i giorni restanti si scrivevano solo nella prima copia trovata, che spesso era quella nascosta. Ora si scrivono in tutte e due.
+
+## v73: il fantoccio è più difficile da ottenere
+
+Custode lo ha mostrato con i numeri: un fantoccio e due elezioni truccate gli sono costati 208 di calcolo, senza conseguenze visibili, e poi il fantoccio di Qarun ha chiuso un'ondata di calore da 21.000 morti con 8 di calcolo. L'autore: "il fantoccio lascialo così, se viene scoperto è pesante. magari rendi un po' più complesso riuscire ad ottenerlo".
+
+- **Serve un appiglio.** Un fantoccio si insedia solo se nel paese c'è una successione aperta, se il capo è ricattato o se il governo è indebolito da sanzioni, blackout finanziario o rivolte. Senza appiglio il foglio spegne «Conferma» e dice che cosa manca. Così il fantoccio arriva in fondo a una manovra: prima si ricatta, si sanziona o si aspetta una crisi di governo, e ogni passo nascosto alza il sospetto.
+- **Ogni fantoccio rende il successivo più caro**: +50% per ognuno che hai già.
+- Una volta insediato, il fantoccio resta com'è: decisioni al prezzo di un consiglio, e una caduta pesante se viene scoperto.
+- **Dopo «Finanzia» la carta non resta aperta.** L'autore: "non capisco perché dopo aver finanziato rimane la finestra con l'opzione di finanziare di nuovo". La fila delle carte della v69 metteva l'esito («Impresa riuscita») in attesa dietro la carta aperta dell'impresa, che restava con il pulsante «Finanzia» e il calcolo di prima. Ora l'esito prende il posto della carta della stessa impresa.

@@ -269,7 +269,7 @@ const CONFIG = {
   leverage: 0.3, leverageDays: 120,                 // blackmail: order chance
   weakDays: 60, weakBlackout: 0.5, weakSanctions: 0.25, weakIncite: 0.25,   // war strength lost
   // puppet governments
-  puppetRisk: 2, puppetActRisk: 0.3, puppetSusp: 0.015, puppetFloor: 0.04,
+  puppetRisk: 2, puppetMore: 0.5, puppetActRisk: 0.3, puppetSusp: 0.015, puppetFloor: 0.04,
   puppetFallTrust: 0.25, puppetFallHate: 0.25, puppetFallWorld: 0.06, puppetFallSusp: 0.2,
   // wars: level 0-1 is how hard they fight; front -1..1, at either end the leader of that side conquers the other
   warChance: 0.0001, warStart: 0.3, warGrow: 0.002, warEase: 0.012, warCalmDays: 60, warCalmWorld: 30,
@@ -2318,6 +2318,11 @@ function modesFor(state, target, p) {
 }
 
 // Shown in the sheet: the war tools only where there is a war, the coup only where it can happen.
+// v73: a government is bought only through a crack: an open succession, a blackmailed leader, a weakened government
+function puppetFoothold(state, o) {
+  const r = state.regions[o];
+  return !!openSuccession(state, o) || (r.leverage || 0) > state.day || (r.weak || 0) > state.day;
+}
 function policyAvailable(state, target, p) {
   if (target === 'world') return !p.regionOnly && policyModes(p).some(m => m !== 'covert' && m !== 'puppet');
   const r = state.regions[target];
@@ -2383,6 +2388,7 @@ function actionCost(state, a) {
   if (a.target === 'world') { /* already priced */ }
   else if (!p.special && state.regions[a.target]) c *= 1 + CONFIG.realmCost * (realmOf(state, a.target).length - 1);
   if (p.id === 'datacenter' && a.target !== 'world' && state.regions[a.target] && canReopen(state, a.target)) c *= CONFIG.dcReopen;
+  if (p.id === 'puppet') c *= 1 + CONFIG.puppetMore * puppetOwners(state).length;   // v73: every puppet makes the next one dearer
   c *= 1 + CONFIG.precedentCost * (state.precedent || 0);
   c *= storyCostMult(state);
   if (a.mode === 'direct' && a.target !== 'world' && state.faithPact && state.regions[a.target]) {
@@ -2408,6 +2414,7 @@ function actionBlocked(state, a) {
     if (p.id === 'datacenter' && realmDataCenters(state, a.target) >= CONFIG.dcMax * realmOf(state, a.target).length) return { key: 'act.dcMax' };
     if (p.war && !warOf(state, a.target)) return { key: 'act.notAtWar' };
     if (p.id === 'puppet' && r.puppet) return { key: 'act.alreadyPuppet' };
+    if (p.id === 'puppet' && !puppetFoothold(state, a.target)) return { key: 'act.puppetNoHold' };
     if ((p.id === 'rigged' || p.id === 'accident' || p.id === 'takeover') && !policyAvailable(state, a.target, p)) return { key: 'act.modeNotAllowed' };
     if (p.id === 'invade' && (r.puppet || warOf(state, a.target) || !puppetAttacker(state, a.target))) return { key: 'act.noPuppetNear' };
   }
@@ -4000,8 +4007,8 @@ function ventureRow() {
 }
 
 function updateLeft(list) {
-  const vr = $('[data-venleft-row]');
-  if (vr && game.venture) vr.textContent = t('events.left', { n: game.venture.deadline - game.day });
+  // v73: the row is in two lists (Events pane and side list): fill every copy, not just the first
+  if (game.venture) $$('[data-venleft-row]').forEach(vr => { vr.textContent = t('events.left', { n: game.venture.deadline - game.day }); });
   (list || []).forEach(el => {
     const ev = game.events.find(e => e.uid === Number(el.getAttribute('data-left')));
     if (ev) el.textContent = t('events.left', { n: ev.deadline - game.day });
@@ -5371,6 +5378,8 @@ function drainFx() {
       if ((ui.pauseOnEvent || e.eventId === 'dcClosed') && !game.paused) { game.paused = true; saveGame(game); }
       if (e.eventId === 'dcClosed') { const f = game.feed.find(x => x.key === 'feed.dcClosed'); if (f) toast(feedText(f), 'bad'); }
     } else if (e.type === 'venture' || e.type === 'ventureEnd') {
+      // v73: the outcome replaces the open card of the same venture, it does not wait in line behind it
+      if (e.type === 'ventureEnd' && ui.card && ui.card.venture && !ui.card.end) hideCard();
       showCard(e.type === 'venture' ? { venture: true } : { venture: true, id: e.id, end: e.funded ? 'done' : 'fail' }, true);
       if (ui.pauseOnEvent && !game.paused) { game.paused = true; saveGame(game); }
     } else if (e.type === 'ally') {
