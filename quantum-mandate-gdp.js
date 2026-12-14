@@ -91,6 +91,20 @@ function fmtGrowth(g) {
 // thousands of billions of dollars: 1 = one trillion
 function fmtTrillions(v) { return (Math.round(v / 100) / 10).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB'); }
 
+// what a policy does to growth while its effect lasts, in points a year (the same weights as gdpGrowth)
+function gdpEffectLine(state, target, d) {
+  if (!d) return '';
+  const G = GDP_CONFIG;
+  let infl = 0;
+  if (d.inflation) {
+    const now = target === 'world' ? worldAverages(state, true).inflation : (shown(state, target).inflation || 0);
+    infl = Math.max(0, now + d.inflation - G.inflPain) - Math.max(0, now - G.inflPain);
+  }
+  const dg = G.peace * (d.peace || 0) + G.health * (d.health || 0) + G.happiness * (d.happiness || 0) - G.hunger * (d.hunger || 0) - G.inflation * infl;
+  if (Math.abs(dg) < 0.0005) return '';
+  return '<p class="small' + (dg < 0 ? ' warn' : '') + '">' + esc(t('gdp.effect', { g: fmtGrowth(dg) })) + '</p>';
+}
+
 function gdpLine(state, o) {
   const rg = realmGdp(state, o), r = state.regions[o];
   return '<p class="small' + ((r.gdpG || 0) < 0 ? ' warn' : '') + '">' + esc(t('gdp.region', { n: fmtGdp(rg.perHead), g: fmtGrowth(r.gdpG || 0), t: fmtTrillions(rg.total) })) + '</p>';
@@ -105,6 +119,7 @@ Object.assign(STRINGS.it, {
   'gdp.region': 'PIL per abitante: {n} mila dollari l’anno, {g}% l’anno. In tutto {t} mila miliardi.',
   'gdp.world': 'PIL del mondo: {t} mila miliardi di dollari, {n} mila per abitante, {g}% l’anno. Crescono di più i paesi poveri, in pace e in salute; fame, prezzi fuori controllo, guerre, embarghi e scollegamenti lo frenano. Un paese più ricco combatte meglio, e un’economia che si restringe rende la gente infelice.',
   'scale.gdp': 'mila dollari per abitante',
+  'gdp.effect': 'Crescita del PIL: {g} punti l’anno, finché l’effetto dura.',
   'aria.tileGdp': '{region}, PIL per abitante {n} mila dollari'
 });
 Object.assign(STRINGS.en, {
@@ -112,5 +127,6 @@ Object.assign(STRINGS.en, {
   'gdp.region': 'GDP per inhabitant: {n} thousand dollars a year, {g}% a year. {t} trillion in all.',
   'gdp.world': 'World GDP: {t} trillion dollars, {n} thousand per inhabitant, {g}% a year. Poor countries at peace and in good health grow faster; hunger, prices out of control, wars, embargoes and being cut off hold it back. A richer country fights better, and a shrinking economy makes people unhappy.',
   'scale.gdp': 'thousand dollars per inhabitant',
+  'gdp.effect': 'GDP growth: {g} points a year, while the effect lasts.',
   'aria.tileGdp': '{region}, GDP per inhabitant {n} thousand dollars'
 });

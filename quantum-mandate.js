@@ -94,6 +94,9 @@ const CONFIG = {
   directHate: 0.02,
   directTrustRegion: 0.04,
   directTrustWorld: 0.01,
+  // v60: where the local government takes your advice less than 1 time in 5, the world sees you had no choice
+  directNoChoiceAt: 0.2, directNoChoiceTrust: 0.4,
+  directFailDays: 4,     // v60: a failed imposition is known sooner than a success (9 days)
   // Direct actions are no longer certain: odds start at 100% and every success makes the next one
   // 1 point less likely (governments learn to resist), every failure 1 point more. Settles near 50%.
   directOddsStart: 1, directOddsStep: 0.01, directOddsFailStep: 0.04, directOddsMin: 0.05,  // v40: a failure gives back 4 points; settles near 80%
@@ -2539,6 +2542,7 @@ function applyAction(state, a) {
   let cutDone = false;
   const trustBefore = worldTrust(state);
   state._resolvedTrust = 0;
+  const noChoice = a.mode === 'direct' && directNoChoice(state, a);
   tg.ids.forEach(o => {
     const pr = successChance(state, o, p.id, a.mode);
     const ok = rand(state) < pr;
@@ -2564,6 +2568,7 @@ function applyAction(state, a) {
     }
     const exposed = ok && secret ? secretRoll(state, o, p, a.mode, actor) : false;
     results.push({ id: o, ok: ok, exposed: exposed });
+    if (a.mode === 'direct' && !world) { const rr = state.regions[o]; rr.directTries = (rr.directTries || 0) + 1; if (!ok) rr.directFails = (rr.directFails || 0) + 1; }
     if (!world) {
       const hasGains = gains && Object.keys(gains).some(k => Math.round(gains[k] * 100) !== 0);
       let key, kind = ok ? 'good' : 'bad';
@@ -2578,7 +2583,8 @@ function applyAction(state, a) {
   });
   applyFaith(state, faithAcc, world ? 0.12 : 0.1);
   if (a.mode === 'direct') {
-    REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - C.directTrustWorld); });
+    const cut = C.directTrustWorld * (noChoice ? C.directNoChoiceTrust : 1);
+    REGION_IDS.forEach(id => { const r = state.regions[id]; r.trust = clamp01(r.trust - cut); });
   }
   trustNote(state, 'act.' + a.mode, worldTrust(state) - trustBefore - (state._resolvedTrust || 0));
   state._resolvedTrust = 0;
@@ -2930,9 +2936,9 @@ function tryAct(s, a) {
     if (s.regions[a.target].puppet && a.policyId !== 'puppet') a.mode = 'puppet';
   }
   if (actionBlocked(s, a)) return false;
-  applyAction(s, a);
+  const res = applyAction(s, a);
   // the bot pays in days too, like a player acting with the game paused
-  for (let i = 0, n = actionDays(a); i < n && !s.ended; i++) { tickDay(s); s.fx.length = 0; }
+  for (let i = 0, n = spentDays(a, res); i < n && !s.ended; i++) { tickDay(s); s.fx.length = 0; }
   return true;
 }
 
@@ -4459,7 +4465,11 @@ function renderSheet() {
   const wTrust = worldAverages(game, true).trust;
   if (f.side) {
     sides.push(t('act.sideHere', { list: joinList(deltaList(f.side)) }));
-    sides.push(t('act.sideWorld2', { list: joinList(deltaList({ trust: -C.directTrustWorld })), a: fmtPct(wTrust), b: fmtPct(Math.max(0, wTrust - C.directTrustWorld)), g: fmtPct(C.epilogue.trustHigh) }));
+    const cutW = directTrustCut(game, s);
+    // under one point, deltaList would round it away: show the tenth
+    const cutList = cutW >= 0.005 ? joinList(deltaList({ trust: -cutW })) : deltaList({ trust: -0.01 }).join('').replace(/\d+\s*$/, (cutW * 100).toLocaleString(lang === 'it' ? 'it-IT' : 'en-GB', { maximumFractionDigits: 1 }));
+    sides.push(t('act.sideWorld2', { list: cutList, a: fmtPct(wTrust), b: fmtPct(Math.max(0, wTrust - cutW)), g: fmtPct(C.epilogue.trustHigh) }));
+    if (cutW < C.directTrustWorld) sides.push(t('act.noChoice', { n: fmtPct(C.directNoChoiceAt) }));
   }
   if (isWorld && s.mode === 'advice' && f.n) {
     sides.push(t('act.worldRefusals', { n: Math.round(f.n * (1 - f.exact)), m: f.n, p: fmtPct(C.adviceNag), d: C.refuseWindow }));
@@ -4511,12 +4521,14 @@ function renderSheet() {
     (isWorld ? '<p class="small">' + esc(f.blur === 0 || certainMode(s.mode) ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
     (f.skipped ? '<p class="small warn">' + esc(t('act.skipped', { n: f.skipped })) + '</p>' : '') +
     (p.special && p.id !== 'datacenter' ? '' : '<h4>' + esc(t('act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
-      (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side))) +
+      (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side) + gdpEffectLine(game, s.target, f.effects))) +
     (sides.length ? '<h4>' + esc(t('act.side')) + '</h4><p class="small warn">' + esc(sides.join('. ')) + '</p>' : '') +
     buildLines(s, p).concat(extraLines(s, p, f)).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
     (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(C.directImmediate) })) + '</p>' : '') +
     (s.mode === 'direct' ? '<p class="small warn">' + esc(t('act.directFail', { n: fmtPct(C.directFailLoss), c: Math.round(Math.max(0, game.compute - f.cost) * C.directFailLoss) })) + '</p>' +
-      '<p class="note small">' + esc(t('act.directOddsNote', { n: fmtPct(C.directOddsStep), m: fmtPct(C.directOddsFailStep) })) + '</p>' : '') +
+      '<p class="note small">' + esc(t('act.directOddsNote', { n: fmtPct(C.directOddsStep), m: fmtPct(C.directOddsFailStep) })) + '</p>' +
+      (!isWorld ? '<p class="small">' + esc(t('act.failDays', { n: C.directFailDays, d: actionDays({ target: s.target, policyId: s.policyId, mode: 'direct' }) })) + '</p>' : '') +
+      (!isWorld && game.regions[s.target].directTries ? '<p class="small">' + esc(t('act.triesHere', { n: game.regions[s.target].directTries, f: game.regions[s.target].directFails || 0 })) + '</p>' : '') : '') +
     (s.mode === 'order' && !p.special ? '<p class="small">' + esc(t('act.orderNow', { n: fmtPct(C.orderImmediate), p: fmtPct(C.orderPrecedent) })) + '</p>' : '') +
     (f.resolves.length ? '<p class="small good">' + esc(t('act.resolves', { list: joinList(f.resolves.map(e => tx(EVENT[e].name))) })) + '</p>' : '') +
     deathsBlock(f.failDeaths, certainMode(s.mode) && s.mode !== 'direct' ? (f.failWar ? 'deaths.warGoesOn' : 'deaths.ifExpires') : (f.failWar ? 'deaths.ifFailsWar.' : 'deaths.ifFails.') + s.mode) +
@@ -4617,6 +4629,20 @@ function buildLines(s, p) {
 }
 
 // Days an action takes: time is a resource, and it passes even with the game paused.
+// v60: imposing where advice is almost never taken: the world understands, and forgives more of it
+function directNoChoice(state, a) {
+  if (!a || a.target === 'world' || !POLICY[a.policyId]) return false;
+  const o = ownerOf(state, a.target), r = state.regions[o];
+  if (!r || !r.connected || r.puppet || r.aiRule) return false;
+  return successChance(state, o, a.policyId, 'advice') < CONFIG.directNoChoiceAt;
+}
+function directTrustCut(state, a) { return CONFIG.directTrustWorld * (directNoChoice(state, a) ? CONFIG.directNoChoiceTrust : 1); }
+// days actually spent: a failed imposition is known sooner
+function spentDays(a, results) {
+  const d = actionDays(a);
+  if (a.mode === 'direct' && a.target !== 'world' && results && results[0] && !results[0].ok) return Math.min(d, CONFIG.directFailDays);
+  return d;
+}
 function actionDays(a) {
   const C = CONFIG;
   if (a.policyId === 'datacenter') return C.actionDaysDc;
@@ -4691,13 +4717,13 @@ function confirmSheet() {
   if (actionBlocked(game, a)) return;
   const esc8 = ui.escalate && canEscalate(s) && escalateAffordable(s);
   let results = applyAction(game, a);
-  let days = actionDays(a);
+  let days = spentDays(a, results);
   if (esc8 && results && results[0] && !results[0].ok) {
     const d = { target: s.target, policyId: s.policyId, mode: 'direct' };
     if (!actionBlocked(game, d)) {
       log(game, 'feed.escalated', { region: s.target, policy: s.policyId }, 'warn');
       results = applyAction(game, d);
-      days = Math.max(days, actionDays(d));
+      days = Math.max(days, spentDays(d, results));
     }
   }
   closeModal();

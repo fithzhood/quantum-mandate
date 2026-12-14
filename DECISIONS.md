@@ -498,3 +498,11 @@ La v58 non è stata pubblicata da sola: esce insieme a questa.
 - Taratura: con la prima versione molti paesi crollavano a 1 e altri arrivavano a 270 in 25 anni. Ricalibrata: nelle partite simulate il PIL medio finale sta fra 19 e 33 mila, e gli esiti finali restano nella forchetta di prima.
 - Invasione da governo (dal diario del bot: "paura +3 e fiducia −2 sono pochi per un'IA che attacca un paese"): ora paura nel mondo +6, fiducia nel mondo −6, odio nell'invaso +15 e nei suoi alleati +8, tutte le fedi −3, sospetto +10.
 - Pannello da governo (sempre dal bot: "non vedo quale vicino ho selezionato"): il bersaglio scelto è pieno del colore d'accento, e una riga dice "Scelto: ...".
+
+## v60: tre risposte dell'intervista al bot
+
+Intervista del 22 dic 2048 (partita del bot):
+- «Il fallimento dell'imposizione dovrebbe durare meno giorni del successo»: se riesce ci vogliono 9 giorni, se fallisce si sa dopo 4 (`directFailDays`). Vale anche per "Se lo ignorano, imponi" e per il banco headless. Si vede nella scheda.
+- «Una riga 'tentativi qui'»: la scheda dell'imposizione dice quante volte si è già imposto in quella regione e quante sono fallite (`directTries`, `directFails`). Il numero della probabilità non cambia: il bot ne ha contato il 30% di fallimenti su circa 20 tiri all'80%, che è nel caso.
+- «Dove il governo locale accetta i consigli sotto il 20%, l'imposizione dovrebbe costare meno fiducia nel mondo»: lì il costo di fiducia mondiale scende al 40% (−0,4 invece di −1), e una riga dice perché. Non cambiano il costo di fiducia nella regione, la paura e l'odio.
+- «Il PIL negli effetti previsti delle politiche»: sotto gli effetti, una riga con la crescita del PIL in punti all'anno finché l'effetto dura, con gli stessi pesi del modello del PIL. Sono numeri piccoli (decimi di punto), ed è giusto: una singola politica sposta poco la crescita.
