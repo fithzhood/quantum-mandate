@@ -42,6 +42,7 @@ function gdpGrowth(state, id) {
   if (warOf(state, o)) g -= G.war;
   if (!r.connected) g -= G.off;
   if ((r.weak || 0) > state.day) g -= G.embargo;
+  if (typeof schoolGrowth === 'function') g += schoolGrowth(state, id);
   return clamp(g, G.min, G.max);
 }
 

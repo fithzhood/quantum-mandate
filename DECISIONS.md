@@ -530,3 +530,11 @@ Dal diario del bot (uragano perso a Shigawa): la conferma non diceva che la cris
 Dal diario del bot (gennaio 2050):
 - "La prima alleanza l'ho scoperta solo dalla cronaca; sulla mappa non ho visto un segno": ora ogni alleanza è una linea tratteggiata chiara fra le etichette dei due paesi.
 - "Un consiglio accolto chiude la crisi subito, non dopo 3 giorni: andrebbe scritto, magari sulla conferma": ogni conferma che risponde a una crisi aperta lo dice, non più solo l'avviso di ultimo tentativo.
+
+## v65: programmi, per il calcolo che avanza
+
+Dal bot (feb 2050), a ricerca finita: "ora il calcolo l'ho, è il tempo che mi manca". Nuovo modulo `quantum-mandate-programs.js`, sezione "Programmi" nel pannello della regione, sotto la prevenzione (con la stessa conferma in due tocchi):
+- Squadre di pronto intervento (150, due anni, la sua prima scelta): caldo, tempeste ed epidemie in quel paese arrivano con 10 giorni in più prima di scadere, e un consiglio che risponde a una di queste crisi viene accolto 15 punti più spesso. Non vale per i bivi né per le crisi di altre famiglie.
+- Borse di studio (300, cinque anni): il PIL di quel paese cresce di 0,5 punti l'anno in più, e la fiducia sale subito di 3. È il primo uso diretto del PIL.
+- Entrambi costano di più con un precedente alto, come la prevenzione, e richiedono il paese collegato.
+- La terza idea del bot, una previsione di dove arriverà la prossima crisi, resta da fare: va costruita sui pesi degli eventi, ed è più lunga.

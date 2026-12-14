@@ -1031,7 +1031,7 @@ function spawnEvent(state, def, regionId) {
     return null;
   }
   if (def.arrive) applyDeltas(state, regionId, def.arrive, hitMult(regionId), true);
-  const ev = { uid: state.nextUid++, eventId: def.id, regionId: regionId, start: state.day, deadline: state.day + def.deadline };
+  const ev = { uid: state.nextUid++, eventId: def.id, regionId: regionId, start: state.day, deadline: state.day + def.deadline + teamsExtraDays(state, regionId, def) };
   if (def.unique) { choiceInit(state); state.uniques.push(def.id); }
   if (def.faithHit || def.faithGain) ev.faith = mainFaith(regionId);
   state.events.push(ev);
@@ -2434,7 +2434,7 @@ function successChance(state, id, policyId, mode) {
   const nag = CONFIG.adviceNag * recentRefusals(r, state.day).filter(x => x.mode === 'advice').length;
   if (lm.fixed != null) return clamp(lm.fixed, C.min, C.max);
   return clamp(lm.add + C.adviceBase + C.adviceTrust * v.trust - C.adviceHate * v.hate - p.burden * C.adviceBurden + bonus +
-    cult - nag - CONFIG.warAdvice * war - CONFIG.precedentAdvice * state.precedent, C.min, C.max);
+    cult + teamsAdvice(state, id, policyId) - nag - CONFIG.warAdvice * war - CONFIG.precedentAdvice * state.precedent, C.min, C.max);
 }
 
 function forecastBlur(id, scanned) {
@@ -3838,7 +3838,7 @@ function renderRegionPane() {
   const evs = game.events.filter(ev => lands.indexOf(ev.regionId) >= 0);
   const dcs = realmDataCenters(game, id);
   const L0 = r.leader, sc0 = openSuccession(game, id);
-  const key = [lang, id, r.aiRule ? govKey(game, id) : '', allyKey(game, id), takeoverWhy(game, id), ui.preventArm, game.compute >= preventCost(game, id), JSON.stringify(realmOf(game, id).map(x => game.regions[x].prevent || 0)), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
+  const key = [lang, id, r.aiRule ? govKey(game, id) : '', allyKey(game, id), takeoverWhy(game, id), ui.preventArm, progKey(game, id), game.compute >= preventCost(game, id), JSON.stringify(realmOf(game, id).map(x => game.regions[x].prevent || 0)), r.connected, r.wantsBack, dcs, others.join(','), r.puppet, r.aiRule, r.regime, L0 ? L0.uid + L0.pers + L0.term : '-', sc0 ? sc0.uid : '', refusalNote(id), evs.map(e => e.uid).join(','), JSON.stringify(r.structures), JSON.stringify(r.sprog)].join('|');
   if (ui.keys.region !== key) {
     ui.keys.region = key;
     const shares = realmFaith(game, id);
@@ -3858,7 +3858,7 @@ function renderRegionPane() {
       (takeoverReady(game, id) ? '<p class="small good">' + esc(t('region.takeoverReady.' + takeoverWhy(game, id))) + '</p>' : '') +
       '<div class="pane-actions"><button class="btn primary" data-act="region">' + esc(t('region.act')) + '</button>' +
       (r.connected ? '<button class="btn" data-act="build">' + esc(t('region.build')) + '</button>' : '') + '</div>' +
-      govSection(game, id) + structSection(r) + preventSection(game, id) +
+      govSection(game, id) + structSection(r) + preventSection(game, id) + progSection(game, id) +
       '<h3>' + esc(t('region.stance')) + '</h3><ul class="traits">' + d.traits.map(tr =>
         '<li><strong>' + esc(tx(TRAITS[tr].name)) + '</strong> ' + esc(tx(TRAITS[tr].desc)) + '</li>').join('') + '</ul>' +
       '<p class="small">' + esc(faithSum >= 0.2 ? t('region.faiths', { list: faithList(shares) }) : t('region.secular')) + '</p>' +
@@ -5365,6 +5365,18 @@ function onClick(e) {
     return;
   }
   if (d.giveback) { if (giveBack(game, d.giveback)) { toast(feedText(game.feed[0])); ui.keys.region = null; renderTick(); } return; }
+  if (d.prog && !el.disabled) {
+    if (ui.progArm !== d.prog) { ui.progArm = d.prog; ui.keys.region = null; renderRegionPane(); return; }
+    ui.progArm = null;
+    const parts = d.prog.split(':');
+    const evBefore = game.events.map(e => e.uid);
+    if (progStart(game, parts[0], parts[1])) {
+      toast(feedText(game.feed.find(x => x.key === 'feed.prog.' + parts[1]) || game.feed[0]));
+      if (game.events.some(e => evBefore.indexOf(e.uid) < 0) && !game.paused) game.paused = true;
+      ui.keys.region = null; renderTick(); renderTop(); drainFx();
+    }
+    return;
+  }
   if (d.prevent && !el.disabled) {
     if (ui.preventArm !== d.prevent) { ui.preventArm = d.prevent; ui.keys.region = null; renderRegionPane(); return; }
     ui.preventArm = null;
