@@ -561,3 +561,12 @@ Il bot ha anche detto che le squadre di pronto intervento sono finite a Kahal in
 - **La partita dura vent'anni** (2031-2051), come proposto dal bot: i primi anni erano i più vuoti, e gli ultimi già decisi. Tutto ciò che dipendeva dalla durata la segue da solo.
 - Quando Stålberg è in scena, l'impresa "Un'altra IA" non esce più: l'altra macchina è la sua storia.
 - Corretto (segnalato dal bot): sotto la previsione delle azioni mondiali restava la vecchia riga "Medie delle regioni raggiunte, se riesce ovunque", che contraddiceva il titolo nuovo.
+
+## v68: un pianeta credibile, e un nome per l'IA
+
+- **Nuovo generatore del mondo inventato, a placche tettoniche** (quantum-mandate-fiction.js, generazione 2). Il pianeta è diviso in 34-44 placche, cresciute da semi sparsi con confini irregolari. Da 4 a 6 nuclei lontani fra loro diventano continenti, ciascuno a una velocità diversa: ne esce uno grande, uno medio e qualche terra minore, separati dal mare e con un istmo al massimo. Le placche che toccano il bordo restano mare, così nessun continente è tagliato dalla cornice. Dove le placche spingono l'una contro l'altra si alzano montagne, oppure archi di isole fra due placche oceaniche. La costa nasce dalle placche continentali sfumate e lette su coordinate deformate, poi rotte da rumore frattale: penisole, golfi, mari interni.
+- I confini fra i paesi preferiscono le creste delle montagne, e i paesi hanno grandezze diverse invece del nido d'ape di prima. La griglia è più fine (320 x 145 invece di 250 x 112).
+- Il metodo segue i generatori di pianeti descritti da Red Blob Games e da Frozen Fractal: placche cresciute da semi, continenti come gruppi di placche, scontri fra placche per i rilievi.
+- **Le partite salvate prima tengono la loro mappa**: il mondo ricorda la generazione con cui è nato (`world.gen`).
+- **Il nome dell'IA.** Alla schermata del titolo si sceglie il nome. Il campo riparte dall'ultimo nome usato, oppure ne propone uno. I testi lo usano come `{ai}`: l'inizio del mandato, la fine ("Fine del mandato di Sibilla", "Sibilla è stata spenta"), la Conferenza, e i personaggi che chiamano l'IA per nome.
+- Corretto un guasto della v67: il foglio delle azioni su tutto il mondo non si apriva (la riga tolta in v67 leggeva una variabile fuori dalla sua funzione).

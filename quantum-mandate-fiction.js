@@ -48,8 +48,13 @@ const FICTION = (function () {
   }
 
   // ---------------------------------------------------------------- the map
-  const W = 1000, H = 453.7, CS = 4, C = 250, R = 112, OY = (H - R * CS) / 2;
-  const N = C * R;
+  // the grid: generation 1 (saves made before v68) used 250 x 112, generation 2 a finer one
+  const W = 1000, H = 453.7;
+  let C = 250, R = 112, CS = 4, OY = (H - R * CS) / 2, N = C * R;
+  function grid(gen) {
+    if (gen >= 2) { C = 320; R = 145; } else { C = 250; R = 112; }
+    CS = W / C; OY = (H - R * CS) / 2; N = C * R;
+  }
 
   function valueNoise(rnd, scale) {
     const gw = Math.ceil(C / scale) + 2, gh = Math.ceil(R / scale) + 2;
@@ -116,11 +121,146 @@ const FICTION = (function () {
     return land;
   }
 
+  // ---------------------------------------------------------------- generation 2: continents
+  // gradient noise, smoother than the value noise above
+  function perlin(rnd) {
+    const perm = new Uint8Array(512), gx = new Float32Array(256), gy = new Float32Array(256);
+    const p = []; for (let i = 0; i < 256; i++) p.push(i);
+    for (let i = 255; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = p[i]; p[i] = p[j]; p[j] = t; }
+    for (let i = 0; i < 512; i++) perm[i] = p[i & 255];
+    for (let i = 0; i < 256; i++) { const a = rnd() * Math.PI * 2; gx[i] = Math.cos(a); gy[i] = Math.sin(a); }
+    return function (x, y) {
+      const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+      const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10), v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+      const g = (i, j, dx, dy) => { const k = perm[perm[(xi + i) & 255] + ((yi + j) & 255)]; return gx[k] * dx + gy[k] * dy; };
+      const a = g(0, 0, xf, yf), b = g(1, 0, xf - 1, yf), c = g(0, 1, xf, yf - 1), d = g(1, 1, xf - 1, yf - 1);
+      return 1.4 * (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v);
+    };
+  }
+  function fbm(n, x, y, oct) {
+    let s = 0, amp = 0.5, f = 1;
+    for (let o = 0; o < oct; o++) { s += amp * n(x * f, y * f); f *= 2.03; amp *= 0.5; }
+    return s;
+  }
+  // Plates: the sea floor and the continents are plates grown from scattered seeds. A few
+  // neighbouring plates make a continent; where plates meet rise mountains (between two
+  // continental ones, and along a coast) or island arcs (between two oceanic ones).
+  function neighbours4(c) { const x = c % C; return [x > 0 ? c - 1 : -1, x < C - 1 ? c + 1 : -1, c >= C ? c - C : -1, c + C < N ? c + C : -1]; }
+  function blur(f, r) {
+    const tmp = new Float32Array(N), out = new Float32Array(N);
+    for (let y = 0; y < R; y++) { let s = 0, n = 0; for (let x = -r; x < C + r; x++) { if (x + r < C) { s += f[y * C + x + r]; n++; } if (x - r - 1 >= 0) { s -= f[y * C + x - r - 1]; n--; } if (x >= 0 && x < C) tmp[y * C + x] = s / n; } }
+    for (let x = 0; x < C; x++) { let s = 0, n = 0; for (let y = -r; y < R + r; y++) { if (y + r < R) { s += tmp[(y + r) * C + x]; n++; } if (y - r - 1 >= 0) { s -= tmp[(y - r - 1) * C + x]; n--; } if (y >= 0 && y < R) out[y * C + x] = s / n; } }
+    return out;
+  }
+  function distFrom(mark, max) {
+    const d = new Float32Array(N).fill(max), q = [];
+    for (let c = 0; c < N; c++) if (mark[c]) { d[c] = 0; q.push(c); }
+    for (let i = 0; i < q.length; i++) { const c = q[i]; if (d[c] >= max - 1) continue; for (const m of neighbours4(c)) if (m >= 0 && d[m] > d[c] + 1) { d[m] = d[c] + 1; q.push(m); } }
+    return d;
+  }
+  function makeContinents(rnd) {
+    const nW = perlin(rnd), nV = perlin(rnd), nD = perlin(rnd), nP = perlin(rnd);
+    // the plates
+    const P = 34 + Math.floor(rnd() * 10);
+    const seeds = [];
+    for (let tries = 0; seeds.length < P && tries < 5000; tries++) {
+      const x = Math.floor(rnd() * C), y = Math.floor(rnd() * R);
+      if (seeds.some(s => { const sx = s % C, sy = (s - sx) / C; return Math.hypot(sx - x, (sy - y) * 1.3) < 24; })) continue;
+      seeds.push(y * C + x);
+    }
+    const all = new Uint8Array(N).fill(1);
+    const plate = grow(all, seeds, (x, y) => (fbm(nP, x * 0.04, y * 0.04, 3) + 0.5) * 1.4, seeds.map(() => 0.6 + rnd() * 0.8));
+    const n = seeds.length, area = new Array(n).fill(0), adj = [];
+    for (let k = 0; k < n; k++) adj.push(new Set());
+    for (let c = 0; c < N; c++) { area[plate[c]]++; for (const m of neighbours4(c)) if (m >= 0 && plate[m] !== plate[c]) adj[plate[c]].add(plate[m]); }
+    const cen = seeds.map(s => [s % C, Math.floor(s / C)]);
+    // plates that reach the edge of the map stay sea: no continent is cut by the frame
+    const rim = new Array(n).fill(false);
+    for (let c = 0; c < N; c++) { const x = c % C, y = (c - x) / C; if (x < 12 || y < 11 || x >= C - 12 || y >= R - 11) rim[plate[c]] = true; }
+    // continents: three to five cores far apart, then neighbouring plates join them
+    const k = 4 + Math.floor(rnd() * 3);
+    const target = N * (0.27 + rnd() * 0.04);
+    let bridged = false;
+    const cont = new Array(n).fill(-1);
+    const inner = i => cen[i][0] > C * 0.12 && cen[i][0] < C * 0.88 && cen[i][1] > R * 0.2 && cen[i][1] < R * 0.8;
+    let cores = [];
+    let pool = cen.map((c, i) => i).filter(i => inner(i) && !rim[i]);
+    if (pool.length < 3) pool = cen.map((c, i) => i).filter(inner);
+    cores.push(pool[Math.floor(rnd() * pool.length)]);
+    while (cores.length < k) {
+      let best = -1, bd = -1;
+      pool.forEach(i => { if (cores.indexOf(i) >= 0) return; const d = Math.min.apply(null, cores.map(j => Math.hypot(cen[i][0] - cen[j][0], (cen[i][1] - cen[j][1]) * 1.6))) * (0.6 + rnd() * 0.8); if (d > bd) { bd = d; best = i; } });
+      if (best < 0) break;
+      cores.push(best);
+    }
+    let land = 0;
+    cores.forEach((p, i) => { cont[p] = i; land += area[p]; });
+    const grab = cores.map((c, i) => (i === 0 ? 2.4 : i === 1 ? 1.3 : 0.4 + rnd() * 0.8));   // continents grow at different speeds
+    for (let guard = 0; land < target && guard < 200; guard++) {
+      let tot = grab.reduce((a, b) => a + b, 0), r = rnd() * tot, ci = 0;
+      while (r > grab[ci]) { r -= grab[ci]; ci++; }
+      const cand = [];
+      for (let p = 0; p < n; p++) {
+        if (cont[p] >= 0 || rim[p]) continue;
+        const mine = [...adj[p]].some(q => cont[q] === ci), other = [...adj[p]].some(q => cont[q] >= 0 && cont[q] !== ci);
+        if (mine && (!other || !bridged && rnd() < 0.03)) cand.push(p);   // seas between continents, one isthmus at most
+      }
+      if (!cand.length) { grab[ci] = 0.05; continue; }
+      const p = cand[Math.floor(rnd() * cand.length)];
+      if ([...adj[p]].some(q => cont[q] >= 0 && cont[q] !== ci)) bridged = true;
+      cont[p] = ci; land += area[p];
+    }
+    // plate motion decides what rises at each border
+    const mv = seeds.map(() => { const a = rnd() * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; });
+    const mount = new Uint8Array(N), arc = new Uint8Array(N);
+    const arcPair = {};
+    for (let c = 0; c < N; c++) {
+      const a = plate[c];
+      for (const m of neighbours4(c)) {
+        if (m < 0 || plate[m] === a) continue;
+        const b = plate[m];
+        const dx = cen[b][0] - cen[a][0], dy = cen[b][1] - cen[a][1], L = Math.hypot(dx, dy) || 1;
+        const conv = ((mv[a][0] - mv[b][0]) * dx + (mv[a][1] - mv[b][1]) * dy) / L;   // > 0: they push together
+        if (conv < 0.15) continue;
+        if (cont[a] >= 0 || cont[b] >= 0) mount[c] = 1;
+        else { const key = Math.min(a, b) + '-' + Math.max(a, b); if (arcPair[key] == null) arcPair[key] = rnd() < 0.45; if (arcPair[key]) arc[c] = 1; }
+      }
+    }
+    const dM = distFrom(mount, 8), dA = distFrom(arc, 6);
+    const base = new Float32Array(N);
+    for (let c = 0; c < N; c++) base[c] = cont[plate[c]] >= 0 ? 1 : 0;
+    const soft = blur(blur(base, 4), 3);
+    const f = new Float32Array(N), ridge = new Float32Array(N);
+    for (let y = 0; y < R; y++) for (let x = 0; x < C; x++) {
+      const c = y * C + x;
+      // the coast: the continental plates, blurred, sampled on warped coordinates, broken by noise
+      const wx = Math.round(x + 12 * fbm(nW, x * 0.025, y * 0.025, 4)), wy = Math.round(y + 9 * fbm(nV, x * 0.025 + 40, y * 0.025 + 9, 4));
+      const sc = soft[Math.max(0, Math.min(R - 1, wy)) * C + Math.max(0, Math.min(C - 1, wx))];
+      let v = sc + 0.4 * fbm(nD, x * 0.05, y * 0.05, 6) + 0.12 * fbm(nP, x * 0.18 + 11, y * 0.18 + 5, 3);
+      v += 0.22 * Math.max(0, 1 - dM[c] / 6);                                     // mountains lift the land
+      v += 0.75 * Math.max(0, 1 - dA[c] / 3) * (fbm(nD, x * 0.16 + 70, y * 0.16, 2) > -0.05 ? 1 : 0.2);   // island arcs
+      const ex = Math.min(x, C - 1 - x) / (C * 0.05), ey = Math.min(y, R - 1 - y) / (R * 0.09);
+      v -= Math.max(0, 1 - Math.min(ex, ey)) * 2.5;
+      f[c] = v;
+      ridge[c] = Math.max(0, 1 - dM[c] / 3);
+    }
+    const sorted = Array.from(f).sort((a, b) => a - b);
+    const thr = sorted[Math.floor(N * (1 - land / N))];
+    const out = new Uint8Array(N);
+    for (let i = 0; i < N; i++) out[i] = f[i] > thr ? 1 : 0;
+    components(out, 1).list.forEach(cells => { if (cells.length < 14) cells.forEach(c => { out[c] = 0; }); });
+    components(out, 0).list.forEach(cells => {
+      const edge = cells.some(c => { const x = c % C, y = (c - x) / C; return x === 0 || y === 0 || x === C - 1 || y === R - 1; });
+      if (!edge && cells.length < 160) cells.forEach(c => { out[c] = 1; });
+    });
+    return { land: out, ridge: ridge };
+  }
+
   // a plain binary heap of [cost, cell]
   function heapPush(h, c, d) { h.push([d, c]); let i = h.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (h[p][0] <= h[i][0]) break; const t = h[p]; h[p] = h[i]; h[i] = t; i = p; } }
   function heapPop(h) { const top = h[0], last = h.pop(); if (h.length) { h[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < h.length && h[l][0] < h[m][0]) m = l; if (r < h.length && h[r][0] < h[m][0]) m = r; if (m === i) break; const t = h[m]; h[m] = h[i]; h[i] = t; i = m; } } return top; }
 
-  function grow(land, seeds, rough) {
+  function grow(land, seeds, rough, weight) {
     const owner = new Int32Array(N).fill(-1);
     const cost = new Float64Array(N).fill(Infinity);
     const heap = [];
@@ -133,7 +273,8 @@ const FICTION = (function () {
       for (const m of nb) {
         if (m < 0 || !land[m]) continue;
         const mx = m % C, my = (m - mx) / C;
-        const nd = d + 1 + (rough ? rough(mx, my) * 1.8 : 0);
+        const step = 1 + (rough ? rough(mx, my) * 1.8 : 0);
+        const nd = d + (weight ? step / weight[owner[c]] : step);
         if (nd < cost[m]) { cost[m] = nd; owner[m] = owner[c]; heapPush(heap, m, nd); }
       }
     }
@@ -142,7 +283,7 @@ const FICTION = (function () {
 
   // 20 countries: seeds spread over the big lands, moved to the middle of their country
   // a few times so sizes even out, then borders grown with a little roughness
-  function partition(rnd, land, n) {
+  function partition(rnd, land, n, ridge) {
     const comps = components(land, 1).list.sort((a, b) => b.length - a.length);
     const totalAll = comps.reduce((s, c) => s + c.length, 0);
     const big = comps.filter(c => c.length >= totalAll / n * 0.45);
@@ -170,7 +311,7 @@ const FICTION = (function () {
       }
       mine.forEach(s => seeds.push(s));
     });
-    for (let it = 0; it < 5; it++) {
+    for (let it = 0; it < (ridge ? 3 : 5); it++) {
       const owner = grow(land, seeds, null);
       const sx = new Float64Array(seeds.length), sy = new Float64Array(seeds.length), cnt = new Float64Array(seeds.length);
       for (let c = 0; c < N; c++) { const k = owner[c]; if (k < 0) continue; const x = c % C; sx[k] += x; sy[k] += (c - x) / C; cnt[k]++; }
@@ -183,7 +324,10 @@ const FICTION = (function () {
         return best;
       });
     }
-    const owner = grow(land, seeds, valueNoise(rnd, 6));
+    // generation 2: countries of different sizes, borders drawn to the mountain ridges
+    const owner = ridge
+      ? grow(land, seeds, (x, y) => ridge[y * C + x] * 2.2, seeds.map(() => 0.8 + rnd() * 0.45))
+      : grow(land, seeds, valueNoise(rnd, 6));
     // islands without a seed join the nearest country
     comps.filter(c => big.indexOf(c) < 0).forEach(cells => {
       const c0 = cells[Math.floor(cells.length / 2)], x0 = c0 % C, y0 = (c0 - x0) / C;
@@ -291,14 +435,16 @@ const FICTION = (function () {
     return L.slice(0, 3);
   }
 
-  function generate(seed) {
+  function generate(seed, gen) {
+    gen = gen || 1;
+    grid(gen);
     const rnd = mulberry(seed * 2654435761 + 7);
     const ids = REGIONS.map(r => r.id);
     // a few tries: keep the world whose smallest country is not a speck
     let part = null, score = -1;
     for (let tr = 0; tr < 5 && score < 0.42; tr++) {
-      const land = makeLand(rnd, 0.33 + rnd() * 0.05);
-      const p = partition(rnd, land, ids.length);
+      const L = gen >= 2 ? makeContinents(rnd) : { land: makeLand(rnd, 0.33 + rnd() * 0.05), ridge: null };
+      const p = partition(rnd, L.land, ids.length, L.ridge);
       const a = new Array(p.n).fill(0);
       for (let c = 0; c < N; c++) if (p.owner[c] >= 0) a[p.owner[c]]++;
       const sc = p.n === ids.length ? Math.min.apply(null, a) / (a.reduce((x, y) => x + y, 0) / p.n) : -1;
@@ -392,11 +538,11 @@ const FICTION = (function () {
 
   // Puts the world of a game in place: the real one, or the invented one of its seed.
   function apply(world) {
-    const key = world && world.kind === 'fiction' ? 'f' + world.seed : 'real';
+    const key = world && world.kind === 'fiction' ? 'f' + world.seed + 'g' + (world.gen || 1) : 'real';
     if (key === current) return;
     current = key;
     if (key === 'real') { set(REAL.map, REAL.names, REAL.codes, REAL.neighbors, REAL.faiths); return; }
-    const g = cache[key] || (cache[key] = generate(world.seed));
+    const g = cache[key] || (cache[key] = generate(world.seed, world.gen || 1));
     set(g.map, g.names, g.codes, g.neighbors, FAITHS);
   }
 

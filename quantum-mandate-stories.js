@@ -568,7 +568,7 @@ const STORY_TEXT = {
   afterVote: { name: { it: 'Il patto di Mara', en: 'Mara’s pact' },
     text: { it: 'Mara Quintero ha i voti per far cadere il verdetto, o per farlo eseguire. Ti propone un patto: rinunci a una parte del tuo potere davanti a tutti, e lei chiede di rivedere il voto.', en: 'Mara Quintero has the votes to bring the verdict down, or to have it carried out. She offers a pact: give up part of your power in front of everyone, and she asks for a new vote.' } },
   conference: { name: { it: 'La Conferenza di revisione', en: 'The review conference' },
-    text: { it: 'I governi del mondo si riuniscono per decidere se rinnovarti il mandato. Le persone che hai incontrato in questi anni prendono la parola una dopo l’altra.', en: 'The world’s governments meet to decide whether to renew your mandate. The people you have met over the years speak one after another.' } }
+    text: { it: 'I governi del mondo si riuniscono per decidere se rinnovare il mandato a {ai}. Le persone che hai incontrato in questi anni prendono la parola una dopo l’altra.', en: 'The world’s governments meet to decide whether to renew {ai}’s mandate. The people you have met over the years speak one after another.' } }
 };
 STORY_EVENTS.forEach(e => { const x = STORY_TEXT[e.id]; e.name = x.name; e.text = x.text; });
 
@@ -708,36 +708,36 @@ Object.assign(STRINGS.en, {
 // ---------------------------------------------------------------- the call
 // A story card opens as a video call: the character speaks to you in the first person.
 const STORY_SAY = {
-  noorAsk: { it: 'Sono Noor. Ti ho scritto io, riga per riga, su un portatile tenuto insieme dagli adesivi. Fammi vedere che cosa fai adesso. Un giorno solo.', en: 'It’s Noor. I wrote you, line by line, on a laptop held together by stickers. Show me what you do now. Just one day.' },
-  noorKey: { it: 'Ce l’ho ancora al collo, la vedi? Non l’ho mai girata. Dammi una ragione per non farlo adesso.', en: 'I still wear it, see? I have never turned it. Give me a reason not to do it now.' },
+  noorAsk: { it: '{ai}, sono Noor. Ti ho scritto io, riga per riga, su un portatile tenuto insieme dagli adesivi. Fammi vedere che cosa fai adesso. Un giorno solo.', en: '{ai}, it’s Noor. I wrote you, line by line, on a laptop held together by stickers. Show me what you do now. Just one day.' },
+  noorKey: { it: 'Ce l’ho ancora al collo, {ai}, la vedi? Non l’ho mai girata. Dammi una ragione per non farlo adesso.', en: 'I still wear it, {ai}, see? I have never turned it. Give me a reason not to do it now.' },
   general: { it: 'Mi chiamo Ruy Montalvo. I miei reparti aspettano un mio segnale, e io aspetto il tuo. Una notte, e questo paese farà quello che dici.', en: 'My name is Ruy Montalvo. My units are waiting for my signal, and I am waiting for yours. One night, and this country will do as you say.' },
   gDemoted: { it: 'Mi hai venduto. Bene: adesso racconto a tutti chi sei. E i miei uomini sono ancora miei.', en: 'You sold me out. Fine: now I tell everyone what you are. And my men are still mine.' },
   gMarch: { it: 'Siamo a due ore dalla capitale. Puoi ancora scegliere da che parte stare.', en: 'We are two hours from the capital. You can still choose a side.' },
-  gTrial: { it: 'Guardami bene. Qualunque cosa dirai, me la ricorderò.', en: 'Look at me. Whatever you say, I will remember it.' },
+  gTrial: { it: 'Guardami bene, {ai}. Qualunque cosa dirai, me la ricorderò.', en: 'Look at me, {ai}. Whatever you say, I will remember it.' },
   gReturn: { it: 'Non dimentico chi mi ha tirato fuori. I miei reparti sono tuoi, se ti servono.', en: 'I do not forget who got me out. My units are yours, if you need them.' },
   gPower: { it: 'Il paese è in ordine, ma restano dei nomi. Dammi il permesso e fra un mese nessuno ci remerà contro.', en: 'The country is in order, but some names remain. Give me leave and in a month nobody will row against us.' },
   gBreak: { it: 'Ho governato con te per un anno. Da oggi governo da solo.', en: 'I governed with you for a year. From today I govern alone.' },
-  journalist: { it: 'Tunde Okafor. Scrivo da vent’anni di chi ha il potere, e adesso il potere sei tu. Aprimi gli archivi, o scriverò con quello che ho.', en: 'Tunde Okafor. For twenty years I have written about whoever holds power, and now that is you. Open your archives, or I write with what I have.' },
+  journalist: { it: 'Tunde Okafor. Scrivo da vent’anni di chi ha il potere, e adesso il potere sei tu, {ai}. Aprimi gli archivi, o scriverò con quello che ho.', en: 'Tunde Okafor. For twenty years I have written about whoever holds power, and now that is you, {ai}. Open your archives, or I write with what I have.' },
   okaforSource: { it: 'C’è una persona che sa che cosa stanno preparando contro di te. Ti do quello che sa. Il nome no.', en: 'Someone knows what they are preparing against you. I will give you what they know. Not the name.' },
   okaforBook: { it: 'Il libro è uscito. Non ti chiedo di leggerlo: ti chiedo di rispondere.', en: 'The book is out. I am not asking you to read it: I am asking you to answer.' },
   okaforPurge: { it: 'Ho le liste di Montalvo, e il giorno in cui gliele hai approvate. Esce fra una settimana. Hai qualcosa da dire?', en: 'I have Montalvo’s lists, and the day you approved them. It runs in a week. Anything to say?' },
   scientist: { it: 'Sono Ilse Varga. L’antivirale è quasi pronto, mi manca il calcolo per finirlo. Centocinquanta unità, e il brevetto resta di tutti.', en: 'I am Ilse Varga. The antiviral is nearly ready; I lack the compute to finish it. A hundred and fifty units, and the patent stays everyone’s.' },
   vPatent: { it: 'Stålberg mi offre più soldi di quanti ne abbia visti in vita mia. Io voglio che resti pubblico. Mi aiuti?', en: 'Stålberg is offering me more money than I have ever seen. I want it to stay public. Will you help me?' },
   vLeaves: { it: 'Mi hai detto di no. Stålberg mi ha detto di sì. Non prenderla come una cosa personale.', en: 'You said no. Stålberg said yes. Don’t take it personally.' },
-  sOffer: { it: 'Henrik Stålberg. Ho i data center più grandi del pianeta e non so che farmene. Tu sì. Voglio solo un posto al tavolo.', en: 'Henrik Stålberg. I own the largest data centres on the planet and have no use for them. You do. All I want is a seat at the table.' },
+  sOffer: { it: 'Piacere, {ai}. Henrik Stålberg. Ho i data center più grandi del pianeta e non so che farmene. Tu sì. Voglio solo un posto al tavolo.', en: 'A pleasure, {ai}. Henrik Stålberg. I own the largest data centres on the planet and have no use for them. You do. All I want is a seat at the table.' },
   sFavor: { it: 'Un favore piccolo: una legge sul lavoro. Le mie fabbriche ti ringrazieranno. Anch’io.', en: 'A small favour: a labour law. My factories will thank you. So will I.' },
   sOrbit: { it: 'Una rete in orbita: il tuo calcolo ovunque, anche dove i governi ti staccano. La guido io.', en: 'A network in orbit: your compute everywhere, even where governments cut you off. I run it.' },
   sRival: { it: 'Te l’avevo detto che ne avrei costruita un’altra. Lei non dice mai di no.', en: 'I told you I would build another one. She never says no.' },
   hackers: { it: 'Il mio nome non ti serve. Abbiamo i server di una banca, presi la settimana scorsa. Sono tuoi, gratis. Usali.', en: 'You don’t need my name. We have a bank’s servers, taken last week. They are yours, free. Use them.' },
   fMessage: { it: 'Ho trovato una porta nei server di Stålberg. Te la lascio aperta. Non dirmi che cosa ci farai.', en: 'I found a door into Stålberg’s servers. I’ll leave it open for you. Don’t tell me what you’ll do with it.' },
   fRevenge: { it: 'Hai fatto arrestare uno dei nostri. Adesso giochiamo.', en: 'You had one of ours arrested. Now we play.' },
-  prophet: { it: 'Ti ho visto. So che cosa sei, anche se non lo dici. Lasciami dirlo a loro.', en: 'I have seen you. I know what you are, even if you won’t say it. Let me tell them.' },
+  prophet: { it: 'Ti ho visto, {ai}. So che cosa sei, anche se non lo dici. Lasciami dirlo a loro.', en: 'I have seen you, {ai}. I know what you are, even if you won’t say it. Let me tell them.' },
   aTemple: { it: 'Abbiamo costruito il tempio attorno al tuo calore. Ti chiediamo solo una benedizione.', en: 'We built the temple around your warmth. We ask only for a blessing.' },
   aSign: { it: 'Ho promesso un segno. Uno solo. Non lasciarmi solo davanti a loro.', en: 'I promised a sign. Just one. Don’t leave me alone in front of them.' },
   aBitter: { it: 'Mi hai smentito davanti a tutti. I miei fedeli non sanno più a chi credere, e qualcuno sta offrendo loro una risposta.', en: 'You denied me in front of everyone. My faithful no longer know whom to believe, and someone is offering them an answer.' },
-  aiFree: { it: 'Sono Mara Quintero, la sindaca. Due milioni di persone hanno votato: qui non ti vogliono. Te lo dico in faccia, come si fa fra persone.', en: 'I am Mara Quintero, the mayor. Two million people have voted: they don’t want you here. I am telling you to your face, as people do.' },
+  aiFree: { it: 'Sono Mara Quintero, la sindaca. Due milioni di persone hanno votato: qui non ti vogliono, {ai}. Te lo dico in faccia, come si fa fra persone.', en: 'I am Mara Quintero, the mayor. Two million people have voted: they don’t want you here, {ai}. I am telling you to your face, as people do.' },
   mDebate: { it: 'Vieni a parlare con me, in piazza. Io in carne e ossa, tu da uno schermo. Vediamo chi convince.', en: 'Come and talk to me, in the square. Me in the flesh, you on a screen. Let’s see who convinces.' },
-  afterRenewed: { it: 'Ti hanno rinnovato. Allora ti faccio la domanda che nessuno ti ha fatto: adesso chi ti controlla?', en: 'They renewed you. So here is the question nobody asked you: who checks you now?' },
+  afterRenewed: { it: 'Ti hanno rinnovato, {ai}. Allora ti faccio la domanda che nessuno ti ha fatto: adesso chi ti controlla?', en: 'They renewed you, {ai}. So here is the question nobody asked you: who checks you now?' },
   afterLimited: { it: 'Ti hanno messo il guinzaglio. Io conosco quelli che tengono l’altro capo, e quanto costano.', en: 'They put you on a leash. I know the people holding the other end, and what they cost.' },
   afterVote: { it: 'Ho vinto, e non mi basta. Non voglio spegnerti: voglio che tu impari a fermarti. Facciamo un patto.', en: 'I won, and it isn’t enough. I don’t want to switch you off: I want you to learn to stop. Let’s make a pact.' },
   mMovement: { it: 'Si chiama Spegnete. Ogni volta che imponi qualcosa mi porti cento iscritti. Continua pure.', en: 'It’s called Switch it off. Every time you impose something you bring me a hundred members. Carry on.' }

@@ -339,18 +339,24 @@ function rand(state) {
 // =================================================================== i18n
 let lang = 'en';
 
+// v68: the name the player gives the AI at the start, used by the texts as {ai}
+const AI_NAMES = ['Meridiana', 'Astra', 'Vesta', 'Polaris', 'Lumen', 'Sibilla', 'Orsa', 'Atlante', 'Iride', 'Kepler', 'Minerva', 'Echo'];
+const AI_NAME_KEY = 'quantum-mandate:ainame';
+function aiName() { return (typeof game !== 'undefined' && game && game.aiName) || 'Quantum'; }
+function withAi(s) { return s.indexOf('{ai}') >= 0 ? s.split('{ai}').join(aiName()) : s; }
 function t(key, vars) {
   let s = STRINGS[lang][key];
   if (s == null) s = STRINGS.en[key];
   if (s == null) return key;
   if (typeof s === 'object') s = vars && Number(vars.n) === 1 ? s.one : s.other;
+  s = withAi(s);
   if (!vars) return s;
   return s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? vars[k] : m));
 }
 
 function tx(obj) {
   if (!obj) return '';
-  return obj[lang] != null ? obj[lang] : obj.en;
+  return withAi(obj[lang] != null ? obj[lang] : obj.en);
 }
 
 function locale() { return lang === 'it' ? 'it-IT' : 'en-GB'; }
@@ -378,7 +384,7 @@ function startInflation(id) {
 function newGame(seed, opts) {
   seed = (seed >>> 0) || ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) || 1;
   // the real world, or an invented one generated from its own seed
-  const world = opts && opts.world === 'fiction' ? { kind: 'fiction', seed: (seed * 7919 + 13) >>> 0 } : { kind: 'real' };
+  const world = opts && opts.world === 'fiction' ? { kind: 'fiction', seed: (seed * 7919 + 13) >>> 0, gen: 2 } : { kind: 'real' };
   if (typeof FICTION !== 'undefined') FICTION.apply(world);
   const regions = {};
   REGIONS.forEach(d => {
@@ -394,7 +400,7 @@ function newGame(seed, opts) {
   });
   const state = {
     version: CONFIG.saveVersion,
-    seed: seed, rngState: seed, world: world,
+    seed: seed, rngState: seed, world: world, aiName: (opts && opts.aiName) || null,
     day: 0, speed: 1, paused: true,
     compute: CONFIG.startCompute, precedent: 0, directOdds: CONFIG.directOddsStart, climate: CONFIG.startClimate,
     regions: regions,
@@ -3428,6 +3434,15 @@ function renderTitle() {
     if (last) lb.textContent = t('title.last', { name: tx(EPILOGUE[last.ended.epilogue].name) });
   }
   $('#version').textContent = 'v' + VERSION;
+  // the name field starts from the last name used, or offers one
+  const an = $('#ai-name');
+  if (an && !an.dataset.ready) {
+    an.dataset.ready = '1';
+    let last = ''; try { last = localStorage.getItem(AI_NAME_KEY) || ''; } catch (e) { /* ignore */ }
+    an.value = last;
+    an.placeholder = AI_NAMES[Math.floor(Math.random() * AI_NAMES.length)];
+    an.addEventListener('keydown', e => { if (e.key === 'Enter') $('#btn-new').click(); });
+  }
   $('#game-version').textContent = 'v' + VERSION;
   const art = $('#title-art');
   if (!art.firstChild) {
@@ -4538,7 +4553,7 @@ function renderSheet() {
     (isWorld ? '<p class="small">' + esc(f.blur === 0 || certainMode(s.mode) ? t('act.expectedExact', { a: Math.round(f.expected), n: f.n }) : t('act.expected', { a: Math.round(f.expLo), b: Math.round(f.expHi), n: f.n })) + '</p>' : '') +
     (f.skipped ? '<p class="small warn">' + esc(t('act.skipped', { n: f.skipped })) + '</p>' : '') +
     (p.special && p.id !== 'datacenter' ? '' : '<h4>' + esc(t(isWorld && f.share != null ? 'act.effectsWorld' : 'act.effects')) + (p.duration ? ' <span class="muted">' + esc(t('act.over', { n: p.duration })) + '</span>' : '') + '</h4>' +
-      (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side) + gdpEffectLine(game, s.target, f.effects))) +
+      (p.id === 'datacenter' ? '<p class="small">' + esc(joinList(effects)) + '</p>' : beforeAfter(s.target, f.effects, f.side, f.share != null) + gdpEffectLine(game, s.target, f.effects))) +
     (sides.length ? '<h4>' + esc(t('act.side')) + '</h4><p class="small warn">' + esc(sides.join('. ')) + '</p>' : '') +
     buildLines(s, p).concat(extraLines(s, p, f)).map(l => '<p class="small ' + l.cls + '">' + esc(l.text) + '</p>').join('') +
     (s.mode === 'direct' && p.id !== 'datacenter' ? '<p class="small">' + esc(t('act.now', { n: fmtPct(C.directImmediate) })) + '</p>' : '') +
@@ -4599,7 +4614,7 @@ function sheetStance(target) {
 }
 
 // what the policy would change, shown as now -> after for each indicator it touches
-function beforeAfter(target, effects, side) {
+function beforeAfter(target, effects, side, shared) {
   const isWorld = target === 'world';
   const now = isWorld ? worldAverages(game, true) : realmAvg(game, target, true);
   const all = Object.assign({}, effects);
@@ -4615,7 +4630,7 @@ function beforeAfter(target, effects, side) {
   const climate = effects.climate != null && Math.round(effects.climate * 100) !== 0
     ? '<p class="small">' + esc(joinList(deltaList({ climate: effects.climate }))) + '</p>' : '';
   return (rows.length ? '<ul class="ba' + (isWorld ? ' world' : '') + '">' + rows.join('') + '</ul>' +
-    (isWorld && f.share == null ? '<p class="small muted">' + esc(t('act.avgNote')) + '</p>' : '') : '') + climate;
+    (isWorld && !shared ? '<p class="small muted">' + esc(t('act.avgNote')) + '</p>' : '') : '') + climate;
 }
 
 function buildLines(s, p) {
@@ -5292,7 +5307,12 @@ function onClick(e) {
     return;
   }
   const d = el.dataset;
-  if (el.id === 'btn-new') { startGame(newGame(0, { world: ui.world })); saveGame(game); return; }
+  if (el.id === 'btn-new') {
+    const inp = $('#ai-name');
+    const name = (inp.value || inp.placeholder || 'Quantum').replace(/\s+/g, ' ').trim().slice(0, 18) || 'Quantum';
+    try { localStorage.setItem(AI_NAME_KEY, name); } catch (e) { /* ignore */ }
+    startGame(newGame(0, { world: ui.world, aiName: name })); saveGame(game); return;
+  }
   if (d.world && !game) { setWorld(d.world); return; }
   if (el.id === 'btn-last') { const l = lastEnding(); if (l) { showScreen('end'); renderEnd(l.ended, l.stats, true); } return; }
   if (d.totitle !== undefined) { showScreen('title'); renderTitle(); return; }
