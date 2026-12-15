@@ -287,7 +287,8 @@ function applyOption(state, ev, opt) {
   if (opt.compute) state.compute = Math.max(0, state.compute + opt.compute);
   if (opt.susp) state.suspicion = clamp01(state.suspicion + opt.susp);
   if (opt.precedent) state.precedent = clamp01(state.precedent + opt.precedent);
-  if (opt.faith) { const f = mainFaith(id); if (f && state.faith[f] != null) bumpFaith(state, f, opt.faith); }
+  if (opt.faith) { const f = ev.faith || mainFaith(id); if (f && state.faith[f] != null) bumpFaith(state, f, opt.faith); }
+  if (opt.flock && ev.faith && typeof faithFlockApply === 'function') faithFlockApply(state, ev.faith, opt.flock);
   if (opt.deaths) { const d = deathsFor(state, id, opt.deaths); if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, id, d.n); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
   if (opt.gdp && typeof gdpStart === 'function') realmOf(state, o).forEach(x => { const r = state.regions[x]; if (!isFinite(r.gdp)) r.gdp = gdpStart(x); r.gdp *= 1 + opt.gdp; });
   if (opt.risk) { if (!state.risks) state.risks = []; state.risks.push({ day: state.day + opt.risk.delay, made: state.day, regionId: id, eventId: ev.eventId, p: opt.risk.p, why: opt.risk.why, deaths: opt.risk.deaths, here: opt.risk.here || null }); }
@@ -375,7 +376,11 @@ function optionFx(state, ev, opt) {
   if (opt.compute) fx.push(t('choice.compute', { n: (opt.compute > 0 ? '+' : '−') + Math.abs(opt.compute) }));
   if (opt.susp) fx.push(t('card.outSusp', { n: fmtPct(opt.susp) }));
   if (opt.precedent) fx.push(t('choice.precedent', { n: fmtSigned(opt.precedent) }));
-  if (opt.faith) { const f = mainFaith(ev.regionId); const tr = TRADITIONS.find(x => x.id === f); if (tr) fx.push(t('choice.faith', { f: tx(tr.name), n: fmtSigned(opt.faith) })); }
+  const ftr = TRADITIONS.find(x => x.id === (ev.faith || mainFaith(ev.regionId)));
+  // a faith's own event already names the faith in its title: its lines say only "the leaders", "the faithful"
+  const own = EVENT[ev.eventId] && EVENT[ev.eventId].faithEv ? 'Own' : '';
+  if (opt.faith && ftr) fx.push(t('choice.faith' + own, { f: tx(ftr.name), n: fmtSigned(opt.faith) }));
+  if (opt.flock && ftr && dl(opt.flock).length) fx.push(t('choice.flock' + own, { f: tx(ftr.name), list: joinList(dl(opt.flock)) }));
   if (opt.coup) fx.push(t('choice.coup'));
   if (opt.archives) fx.push(t('choice.archives'));
   if (opt.leaderTrust) fx.push(t('choice.grateful'));
@@ -397,6 +402,8 @@ function optionFx(state, ev, opt) {
     const gl = [];
     if (g.here) gl.push(joinList(deltaList(g.here)));
     if (g.world) gl.push(t('card.outWorld', { list: joinList(deltaList(g.world)) }));
+    if (g.faith && ftr) gl.push(t('choice.faith' + own, { f: tx(ftr.name), n: fmtSigned(g.faith) }));
+    if (g.flock && ftr) gl.push(t('choice.flock' + own, { f: tx(ftr.name), list: joinList(deltaList(g.flock)) }));
     if (gd && gd.n >= 1) gl.push(t('choice.deaths', { n: fmtDeaths(gd.n) }));
     fx.push(t('choice.gamble', { p: fmtPct(opt.gamble.p), list: joinList(gl) }));
   }
@@ -405,7 +412,7 @@ function optionFx(state, ev, opt) {
 }
 function choiceLines(state, ev, def) {
   return '<p class="small"><strong>' + esc(t('choice.head')) + '</strong></p><ul class="outlets choices">' + def.choice.map(opt =>
-    '<li><button class="btn small-btn' + (opt.coup || opt.gamble && opt.susp ? ' hard' : '') + '" data-choose="' + opt.id + '"' + (optionAvailable(state, opt) ? '' : ' disabled') + '>' +
+    '<li><button class="btn small-btn' + (opt.coup || opt.hard || opt.gamble && opt.susp ? ' hard' : '') + '" data-choose="' + opt.id + '"' + (optionAvailable(state, opt) ? '' : ' disabled') + '>' +
     esc(t('choice.' + def.id + '.' + opt.id)) + '</button><span class="small">' + esc(optionFx(state, ev, opt)) + '.</span></li>').join('') + '</ul>';
 }
 
@@ -447,7 +454,7 @@ Object.assign(STRINGS.it, {
   'deaths.ifNobody': 'Se nessuno decide', 'deaths.ifNobodyDead': 'Morti previste se nessuno decide',
   'card.mayGrow': 'può diventare: {event} ({n})',
   'choice.head': 'Scegli tu:',
-  'choice.climate': 'clima {n}', 'choice.compute': 'calcolo {n}', 'choice.precedent': 'precedente {n}', 'choice.faith': '{f} {n}',
+  'choice.climate': 'clima {n}', 'choice.compute': 'calcolo {n}', 'choice.precedent': 'precedente {n}', 'choice.faith': '{f}, le guide {n}',
   'choice.later': 'fra {d} giorni, {w}: {list}', 'choice.everywhere': 'in tutto il mondo',
   'choice.coup': 'il governo cade', 'choice.archives': 'quello che trova dipende da cosa hai fatto di nascosto',
   'choice.grateful': 'il governo te ne sarà grato',
@@ -526,7 +533,7 @@ Object.assign(STRINGS.en, {
   'deaths.ifNobody': 'If nobody decides', 'deaths.ifNobodyDead': 'Expected deaths if nobody decides',
   'card.mayGrow': 'may turn into: {event} ({n})',
   'choice.head': 'Your call:',
-  'choice.climate': 'climate {n}', 'choice.compute': 'compute {n}', 'choice.precedent': 'precedent {n}', 'choice.faith': '{f} {n}',
+  'choice.climate': 'climate {n}', 'choice.compute': 'compute {n}', 'choice.precedent': 'precedent {n}', 'choice.faith': '{f}, its leaders {n}',
   'choice.later': 'in {d} days, {w}: {list}', 'choice.everywhere': 'all over the world',
   'choice.coup': 'the government falls', 'choice.archives': 'what he finds depends on what you did covertly',
   'choice.grateful': 'the government will be grateful',

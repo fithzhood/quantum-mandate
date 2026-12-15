@@ -757,7 +757,7 @@ function storyReact(state, kind, o, exposed) {
     if (!q || q.react) return;
     const soon = state.day + R.soon[0] + Math.round(rand(state) * (R.soon[1] - R.soon[0]));
     if (q.day > soon) q.day = soon;
-    q.react = { why: why, region: o };
+    q.react = { why: why + (exposed && why !== 'exposed' && why !== 'traces' ? 'Out' : ''), region: o };
     // the journalist first shows up where the trail led
     const c = castOf(state, cast);
     if (cast === 'okafor' && !c.met && state.regions[o] && state.regions[o].connected && !state.regions[o].aiRule) c.region = o;
@@ -806,6 +806,10 @@ Object.assign(STRINGS.it, {
   'react.puppet': '{region}: un governo nuovo in una settimana, e nessuno che protesta. Ho visto come lavori. Parliamo la stessa lingua.',
   'react.rigged': '{region}: elezioni andate esattamente come volevi tu. Io so riconoscere un lavoro pulito.',
   'react.accident': '{region}: un capo morto proprio al momento giusto. Giusto per te. Io agli incidenti non credo.',
+  'react.puppetOut': '{region}: ho letto i giornali. Ci hai provato con un governo tuo, e ti hanno visto. Io non mi sarei fatto beccare.',
+  'react.riggedOut': '{region}: ho letto i giornali. Ci hai provato con le elezioni, e ti hanno visto. Io non mi sarei fatto beccare.',
+  'react.accidentOut': '{region}: ho letto i giornali. Un incidente che non sembrava un incidente. Io non mi sarei fatto beccare.',
+  'react.covertOut': '{region}: è sui giornali da stamattina. Adesso voglio sentire la tua versione.',
   'react.traces': 'Lasci tracce, {ai}. Le ho viste io, e c’è chi cerca meglio di me.'
 });
 Object.assign(STRINGS.en, {
@@ -814,5 +818,9 @@ Object.assign(STRINGS.en, {
   'react.puppet': '{region}: a new government in a week, and nobody protesting. I saw how you work. We speak the same language.',
   'react.rigged': '{region}: an election that went exactly the way you wanted. I know clean work when I see it.',
   'react.accident': '{region}: a leader who died at just the right moment. Right for you. I don’t believe in accidents.',
+  'react.puppetOut': '{region}: I read the papers. You tried it with a government of your own, and they saw you. I would not have been caught.',
+  'react.riggedOut': '{region}: I read the papers. You tried it with the election, and they saw you. I would not have been caught.',
+  'react.accidentOut': '{region}: I read the papers. An accident that did not look like one. I would not have been caught.',
+  'react.covertOut': '{region}: it has been in the papers since this morning. Now I want your side of it.',
   'react.traces': 'You leave traces, {ai}. I saw them, and there are people who look harder than I do.'
 });

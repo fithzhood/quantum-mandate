@@ -685,6 +685,7 @@ function tickDay(state) {
   trustStep(state, 'structures', applyStructures);
   trustStep(state, 'faiths', updateFaith);
   trustStep(state, 'faiths', updateCult);
+  if (typeof faithEvDaily === 'function') trustStep(state, 'faiths', faithEvDaily);
   trustStep(state, 'crises', updateWars);
   trustStep(state, 'crises', updateSecession);
   trustStep(state, 'crises', updatePandemic);
@@ -937,6 +938,8 @@ function updateEvents(state) {
       STRUCTURES.forEach(st => { if (st.leftBy && st.leftBy.indexOf(def.id) >= 0) addStructure(state, ev.regionId, st.id, 1, null); });
       if (def.strike) terrorStrike(state, ev, def.strike);
       if (def.story) storyLapse(state, ev);
+      // a faith's event left without an answer: the leaders take the silence as one
+      if (def.faithEv && def.lapse) { const lo = def.choice.find(x => x.id === def.lapse); if (lo) applyOption(state, ev, lo); }
       if (def.faithHit && ev.faith && state.faith[ev.faith] != null) bumpFaith(state, ev.faith, -def.faithHit);
       // crises left to run grow into bigger ones
       if ((def.id === 'invasion' && rand(state) < CONFIG.warFromInvasion) || (def.id === 'border' && rand(state) < CONFIG.warFromBorder)) warFrom(state, ownerOf(state, ev.regionId));
@@ -1050,11 +1053,21 @@ function spawnEvent(state, def, regionId) {
 }
 
 // quiet: a covert or puppet answer closes the crisis, but nobody thanks you for it
-function resolveEventsFor(state, regionId, policyId, quiet) {
+// v75: an inquiry into you closed by imposing on the parliament that runs it is a cover-up, and seen as one
+const BURIED = { inquiry: { here: { trust: -0.06, hate: 0.04 }, world: { trust: -0.015 } } };
+function resolveEventsFor(state, regionId, policyId, quiet, forced) {
   state.events = state.events.filter(ev => {
     if (ev.regionId !== regionId) return true;
     const def = EVENT[ev.eventId];
     if (def.suggested.indexOf(policyId) < 0) return true;
+    if (forced && BURIED[def.id]) {
+      const B = BURIED[def.id];
+      applyDeltas(state, regionId, B.here, 1, true);
+      bumpWorld(state, B.world, null);
+      log(state, 'feed.buried', { region: regionId, event: ev.eventId }, 'bad');
+      emit(state, { type: 'resolved', uid: ev.uid, regionId: regionId });
+      return false;
+    }
     if (def.id === 'dcThreat') state.idle = CONFIG.idleClose * CONFIG.dcServeIdle;
     if (def.id === 'disconnectThreat') { bumpRealm(state, regionId, { hate: -CONFIG.discCalm }, false); state.regions[regionId].discCool = state.day + CONFIG.discCool; }
     if (def.reward) applyDeltas(state, regionId, def.reward, 1, true);
@@ -2571,7 +2584,7 @@ function applyAction(state, a) {
         realmOf(state, o).forEach(id => {
           const g = implementPolicy(state, id, p, a.mode);
           if (id === o) gains = g;
-          resolveEventsFor(state, id, p.id, secret);
+          resolveEventsFor(state, id, p.id, secret, a.mode === 'direct');
           buildFromPolicy(state, id, p, a.mode, world).forEach(sid => { builtWorld[sid] = (builtWorld[sid] || 0) + 1; });
           crisisResponse(state, id, p, a.mode, world);
         });
@@ -2595,7 +2608,7 @@ function applyAction(state, a) {
       else if (a.mode === 'puppet') key = exposed || p.id === 'invade' ? null : 'feed.puppetAct';
       else if (a.mode === 'direct') { key = !ok ? 'feed.directFail.' + directFailKind(p) : hasGains ? 'feed.directNow' : 'feed.direct'; kind = ok ? 'warn' : 'bad'; }
       else key = a.mode === 'order' ? (ok ? 'feed.complied' : 'feed.refused') : (ok ? 'feed.adopted' : 'feed.ignored');
-      if (key && !(p.id === 'datacenter' && ok)) log(state, key, hasGains && a.mode === 'direct' ? { region: o, policy: p.id, gains: gains } : { region: o, policy: p.id }, kind);
+      if (key && !(p.id === 'datacenter' && ok) && p.id !== 'takeover') log(state, key, hasGains && a.mode === 'direct' ? { region: o, policy: p.id, gains: gains } : { region: o, policy: p.id }, kind);
     }
     // after the action's own line, so the streak line sits above it
     if (!ok) noteRefusal(state, o, p.id, a.mode);
@@ -3385,6 +3398,8 @@ function withArt(container, id) {
   container.appendChild(img);
 }
 
+// an event may borrow another's picture (the faiths' events, one per faith)
+function eventArt(id) { return 'event-' + (EVENT[id] && EVENT[id].art || id); }
 function artBlock(id) {
   const list = (typeof window !== 'undefined' && window.QM_ART) || [];
   if (list.indexOf(id) < 0) return '';
@@ -4572,12 +4587,12 @@ function renderSheet() {
     '<h3>' + esc(t('act.policy')) + '</h3><div class="policies" role="radiogroup">' + plain.map(q => policyButton(s, q)).join('') + '</div>' +
     (shadow.length ? '<h4 class="shadow-head">' + esc(t('act.shadowHead')) + '</h4><div class="policies" role="radiogroup">' + shadow.map(q => policyButton(s, q)).join('') + '</div>' : '') +
     '<p class="pdesc">' + esc(reopen ? t('act.dcReopenDesc') : tx(p.desc)) + '</p>' + (p.id === 'rigged' && !isWorld ? pickBlock(s) : '') + '</div><div class="col">' +
-    '<h3>' + esc(t('act.mode')) + '</h3><div class="modes' + (modes.length > 3 ? ' four' : '') + '" role="radiogroup">' +
+    (p.id === 'takeover' ? '' : '<h3>' + esc(t('act.mode')) + '</h3><div class="modes' + (modes.length > 3 ? ' four' : '') + '" role="radiogroup">' +
     modes.map(m => '<button class="mode" role="radio" data-mode="' + m + '" aria-checked="' + (s.mode === m) + '"' + (modeAllowed(m) ? '' : ' disabled') + '>' +
       esc(t(m === 'puppet' && s.target !== 'world' && game.regions[s.target].aiRule ? 'mode.ai' : 'mode.' + m)) + ' <span class="num mcost">' + actionCost(game, { target: s.target, policyId: s.policyId, mode: m }) + ' · ' +
       t('act.daysShort', { n: actionDays({ target: s.target, policyId: s.policyId, mode: m }) }) + '</span></button>').join('') + '</div>' +
     modesOffLine(s, allowed, disc) +
-    '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) + escalateBlock(s) + allySheetLine(s) +
+    '<p class="pdesc">' + esc(modeDesc) + '</p>' + regimeCostLine(s.target) + escalateBlock(s) + allySheetLine(s)) +
     '<section class="forecast"><h3>' + esc(t('act.forecast')) + '</h3>' +
     '<div class="chance"><span>' + esc(t(isWorld ? 'act.chanceAvg' : 'act.chance')) + '</span><strong class="num">' + esc(chance) + '</strong></div>' +
     '<div class="band" aria-hidden="true"><span class="band-fill" style="transform:translateX(' + (band[0] * 100).toFixed(1) + '%) scaleX(' + Math.max(0.01, band[1] - band[0]).toFixed(3) + ')"></span>' +
@@ -5105,7 +5120,7 @@ function renderFollowupCard(c) {
   if (body.getAttribute('data-key') !== key) {
     body.setAttribute('data-key', key);
     const ago = c.made != null ? t('follow.ago', { n: fmtInt(game.day - c.made) }) : '';
-    body.innerHTML = artBlock('event-' + c.eventId) +
+    body.innerHTML = artBlock(eventArt(c.eventId)) +
       '<div class="card-text"><p class="card-where">' + esc(tx(REGION[c.regionId].name)) + '</p>' +
       '<p class="small muted">' + esc(t('follow.kicker', { name: def ? tx(def.name) : '', ago: ago })) + '</p>' +
       '<h3>' + esc(t('follow.' + c.why + (c.hit ? '.hit' : '.miss'))) + '</h3>' + (c.hit && c.dead >= 1 ? '<p class="warn">' + esc(t('follow.dead', { n: fmtDeaths(c.dead) })) + '</p>' : '') +
@@ -5144,7 +5159,7 @@ function renderVentureCard(c) {
       lines.push('<p class="small warn"><strong>' + esc(t('ven.ifFail')) + ':</strong> ' + esc(ventureDeltas(def.fail)) + (def.bane ? '; ' + esc(t('ven.boon', { list: ventureDeltas(def.bane), n: def.baneYears })) : '') + '.</p>');
       lines.push('<p class="small num" data-venleft></p>');
     }
-    body.innerHTML = artBlock('event-' + id) +
+    body.innerHTML = artBlock(eventArt(id)) +
       '<div class="card-text"><p class="card-where">' + esc(t('events.global')) + ' <span class="tag' + (def.good ? ' good-tag' : '') + '">' + esc(t(def.good ? 'ven.tag' : 'ven.tagThreat')) + '</span></p>' +
       '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +
@@ -5172,7 +5187,7 @@ function renderCard() {
     if (body.getAttribute('data-key') !== key) {
       body.setAttribute('data-key', key);
       const respond = (c.eventId === 'war' || c.eventId === 'secession' || c.eventId === 'pandemic' || c.eventId === 'dcClosed') && c.regionId && game.regions[ownerOf(game, c.regionId)].connected;
-      body.innerHTML = artBlock('event-' + c.eventId) +
+      body.innerHTML = artBlock(eventArt(c.eventId)) +
         '<div class="card-text"><p class="card-where">' + esc(c.regionId ? tx(REGION[c.regionId].name) : t('events.global')) + '</p>' +
         '<h3>' + esc(tx(cdef.name)) + '</h3><p>' + esc(tx(cdef.text)) + '</p>' + crisisLines(c) +
         '<div class="foot-btns">' +
@@ -5235,7 +5250,7 @@ function renderCard() {
         return '<li><button class="btn small-btn" data-serve="' + k + '"' + (off ? ' disabled' : '') + '>' + esc(t('card.out.' + k)) + ' <span class="num">' + o.cost + '</span></button>' +
           '<span class="small">' + esc(t('card.outDesc.' + k)) + ' ' + esc(joinList(fx)) + '.</span></li>';
       }).join('') + '</ul>');
-    } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t(def.choice ? 'deaths.ifNobody' : 'events.ifIgnored')) + ':</strong> ' + esc(ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
+    } else if (ev && !contest && def.id !== 'disconnectThreat' && def.id !== 'reconnectAsk') lines.push('<p class="small"><strong>' + esc(t(def.choice ? 'deaths.ifNobody' : 'events.ifIgnored')) + ':</strong> ' + esc(def.faithEv && def.lapse ? t('fev.lapse', { opt: t('choice.' + def.id + '.' + def.lapse), fx: optionFx(game, ev, def.choice.find(x => x.id === def.lapse)) }) : ignore.length ? joinList(ignore) : t('events.nothing')) + '</p>');
     if (ev && !def.good) lines.push(deathsBlock(eventDeaths(game, ev), def.choice ? 'deaths.ifNobodyDead' : 'deaths.ifExpires'));
     if (ev && def.id === 'epidemic' && !game.pandemic) lines.push('<p class="small warn">' + esc(t('events.mayPandemic', { n: fmtPct(CONFIG.pandFromEpidemic) })) + '</p>');
     if (ev && def.id === 'coup') lines.push('<p class="small warn">' + esc(t('events.mayCoup', { n: fmtPct(CONFIG.leaders.coupFromEvent) })) + '</p>');
@@ -5246,7 +5261,7 @@ function renderCard() {
     if (!ev && !regionId && def.arrive) lines.push('<p class="small"><strong>' + esc(t('events.happened')) + ':</strong> ' + esc(joinList(deltaList(def.arrive))) + '</p>');
     if (!ev && !regionId && def.scope === 'global') lines.push('<p class="note small">' + esc(t(def.good ? 'events.globalGood' : 'events.globalNote')) + '</p>');
     body.innerHTML = def.story ? storyCallHtml(game, ev, def) :
-      artBlock('event-' + def.id) +
+      artBlock(eventArt(def.id)) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
       '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
       (ev ? (contest || def.id === 'cession' || !def.suggested.length ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>' + cardOdds(ev)) +

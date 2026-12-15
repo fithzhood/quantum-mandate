@@ -628,3 +628,21 @@ Custode, secondo anno di gioco sporco: "il mondo non se n'è accorto: niente inc
 - **Tempi:** una chiamata anticipata arriva fra 12 e 40 giorni, e fra due chiamate di storia ne bastano 45 invece di 120, perché la reazione non arrivi un anno dopo il fatto. Le chiamate restano una alla volta.
 - Le battute cominciano con il nome del paese seguito dai due punti, come le righe della cronaca: così non sbagliano l'articolo ("in Stati Uniti") con nessun paese, vero o inventato.
 - **«Accetta il governo» si vede quando c'è.** L'autore: "metti in evidenza l'azione accetta il governo quando disponibile". Quando un capo di stato ti offre il governo, la voce si sposta in cima all'elenco delle politiche e occupa tutta la riga, con un fondo suo e l'etichetta "Te lo offrono adesso". Prima era una casella qualunque fra Data center e Stampa di moneta.
+
+## v75: le fedi hanno i loro eventi
+
+L'autore: "ho l'impressione che le religioni siano troppo silenziose, dovrebbero anche loro avere eventi come gli stati". Prima una fede compariva solo nelle prediche e nelle udienze di una regione, oppure con la scheda delle fedi.
+
+- **Ogni fede ha il suo orologio.** Il primo evento arriva fra 120 e 420 giorni, poi uno ogni 450-750 giorni. In vent'anni, con quattro fedi, sono circa 48 eventi: due o tre l'anno. La carta compare nel paese dove la fede ha più fedeli.
+- **Otto eventi, scelti secondo come le guide ti vedono:** concilio sull'IA, grande pellegrinaggio, scisma, boicottaggio (solo se ti sono ostili), anno santo (solo se ti sono favorevoli), nuova guida, miracolo a tuo nome (più probabile se il culto cresce lì), opere che chiedono aiuto (più probabili se c'è fame dove si prega).
+- **Le scelte valgono per tutta la fede.** "Le guide" sposta come la fede ti vede. "I fedeli" cambia ogni regione dove la fede è almeno il 10%, in proporzione a quanti sono. Mediare in uno scisma dell'Islam, per esempio, porta pace in Nord Africa e in Asia centrale.
+- **Il silenzio è una risposta.** Un evento lasciato scadere vale come una delle sue scelte (restare in disparte, lasciar fare, non intervenire), e la carta dice quale.
+- **Nuova guida:** quando arriva, quello che le guide pensavano di te conta la metà. Una fede ostile può tornare a trattare, e una fede amica va riconquistata.
+- Ogni evento esiste in una copia per fede (`fSchism_isl`...) e il nome si legge al momento: nel mondo inventato porta il nome inventato della fede. Le illustrazioni sono prese da eventi simili.
+- Sulle carte, l'effetto sulle guide di una fede ora si legge "Islam, le guide +3" invece di "Islam +3".
+
+### v75, dalle segnalazioni di Custode
+
+- **«Accetta il governo» non è un ordine.** La cronaca scriveva "ordine eseguito, Accetta il governo" accanto alla riga giusta: adesso resta solo "il governo è tuo". Il foglio non mostra più le modalità e la spiegazione degli ordini ("Se rifiutano, dovrai scegliere se punire..."), che qui non c'entravano.
+- **Il generale sa se ti hanno scoperto.** Dopo un'elezione truccata andata male, Montalvo diceva "elezioni andate esattamente come volevi tu". Ora, se la mossa è stata scoperta, dice "ho letto i giornali. Ci hai provato con le elezioni, e ti hanno visto. Io non mi sarei fatto beccare". Lo stesso vale per fantoccio e incidente.
+- **Un'inchiesta su di te chiusa d'imperio è un insabbiamento.** Custode: "chiudere con la forza un'inchiesta parlamentare SU DI ME mi costa meno di niente e mi fa pure guadagnare fiducia". Chiusa con un'imposizione, l'inchiesta non dà più la fiducia della crisi risolta: costa 6 di fiducia e 4 di odio nel paese, e un po' di fiducia nel mondo. La cronaca dice "Nessuno ci crede: sembra un insabbiamento". Con un consiglio o un ordine si chiude come prima.
