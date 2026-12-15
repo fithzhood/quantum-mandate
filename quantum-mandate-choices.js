@@ -270,10 +270,10 @@ function riskDaily(state) {
       if (pv) { d.y *= P.deaths; d.a *= P.deaths; d.o *= P.deaths; d.n *= P.deaths; }
       if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, k.regionId, d.n); }
       log(state, 'feed.risk.' + k.why, { region: k.regionId, dead: Math.round(d.n) }, 'bad');
-      state.fx.push({ type: 'followup', regionId: k.regionId, eventId: k.eventId, why: k.why, hit: true, dead: Math.round(d.n), prevented: pv, made: k.made });
+      state.fx.push({ type: 'followup', regionId: k.regionId, eventId: k.eventId, why: k.why, hit: true, dead: Math.round(d.n), prevented: pv, made: k.made, p: k.p, pp: k.p * (pv ? P.weight : 1) });
     } else {
       log(state, 'feed.riskPassed.' + k.why, { region: k.regionId }, 'good');
-      state.fx.push({ type: 'followup', regionId: k.regionId, eventId: k.eventId, why: k.why, hit: false, dead: 0, prevented: pv, made: k.made });
+      state.fx.push({ type: 'followup', regionId: k.regionId, eventId: k.eventId, why: k.why, hit: false, dead: 0, prevented: pv, made: k.made, p: k.p, pp: k.p * (pv ? P.weight : 1) });
     }
     return false;
   });
@@ -468,8 +468,8 @@ Object.assign(STRINGS.it, {
   'follow.famine.hit': 'La carestia è arrivata', 'follow.famine.miss': 'La carestia non è arrivata',
   'follow.camp.hit': 'Il campo è esploso', 'follow.camp.miss': 'Il campo ha retto',
   'follow.general.hit': 'Il generale ci ha provato', 'follow.general.miss': 'Il generale è rimasto al suo posto',
-  'follow.prevented': 'La prevenzione {fam} ha dimezzato i morti.',
-  'follow.preventedMiss': 'La prevenzione {fam} la rendeva molto meno probabile.',
+  'follow.prevented': 'Con la prevenzione ({fam}) la probabilità era del {pp}% invece che del {p}%, e i morti sono stati la metà.',
+  'follow.preventedMiss': 'Con la prevenzione ({fam}) la probabilità era del {pp}% invece che del {p}%.',
   'follow.dead': 'Circa {n} morti.',
   'choice.riskPrev': '(già ridotto dalla prevenzione {fam}, attiva fino ad allora)',
   'choice.riskNoPrev': '(la prevenzione {fam}, se è attiva quel giorno, lo riduce)',
@@ -547,8 +547,8 @@ Object.assign(STRINGS.en, {
   'follow.famine.hit': 'The famine came', 'follow.famine.miss': 'The famine did not come',
   'follow.camp.hit': 'The camp blew up', 'follow.camp.miss': 'The camp held',
   'follow.general.hit': 'The general made his move', 'follow.general.miss': 'The general stayed in his place',
-  'follow.prevented': '{fam} prevention halved the deaths.',
-  'follow.preventedMiss': '{fam} prevention made it much less likely.',
+  'follow.prevented': 'With prevention ({fam}) the odds were {pp}% instead of {p}%, and half as many died.',
+  'follow.preventedMiss': 'With prevention ({fam}) the odds were {pp}% instead of {p}%.',
   'follow.dead': 'About {n} deaths.',
   'choice.riskPrev': '(already reduced by {fam} prevention, active until then)',
   'choice.riskNoPrev': '({fam} prevention, if active on that day, reduces it)',

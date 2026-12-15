@@ -5130,7 +5130,7 @@ function renderFollowupCard(c) {
       '<div class="card-text"><p class="card-where">' + esc(tx(REGION[c.regionId].name)) + '</p>' +
       '<p class="small muted">' + esc(t('follow.kicker', { name: def ? tx(def.name) : '', ago: ago })) + '</p>' +
       '<h3>' + esc(t('follow.' + c.why + (c.hit ? '.hit' : '.miss'))) + '</h3>' + (c.hit && c.dead >= 1 ? '<p class="warn">' + esc(t('follow.dead', { n: fmtDeaths(c.dead) })) + '</p>' : '') +
-      (c.prevented ? '<p class="small">' + esc(t(c.hit ? 'follow.prevented' : 'follow.preventedMiss', { fam: t('prev.' + c.prevented) })) + '</p>' : '') +
+      (c.prevented ? '<p class="small">' + esc(t(c.hit ? 'follow.prevented' : 'follow.preventedMiss', { fam: t('prev.' + c.prevented), p: fmtPct(c.p || 0), pp: fmtPct(c.pp || 0) })) + '</p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button></div>' +
       '<button class="autopause" data-autopause aria-pressed="' + ui.pauseOnEvent + '"><span class="sw" aria-hidden="true"></span><span class="lbl"></span></button></div>';
     hydrateArt(body);
@@ -5608,7 +5608,7 @@ function onClick(e) {
   if (d.fact && !el.disabled) {
     const parts = d.fact.split(':');
     const fa = FAITH_ACT[parts[1]];
-    if (fa && (fa.hard || fa.covert) && ui.factArm !== d.fact) { ui.factArm = d.fact; renderFaiths(); return; }
+    if (fa && ui.factArm !== d.fact) { ui.factArm = d.fact; renderFaiths(); return; }
     ui.factArm = null;
     const k = faithAct(game, parts[0], parts[1]);
     if (k) { toast(feedText(game.feed.find(x => x.key === k) || game.feed[0]), k.indexOf('Caught') >= 0 ? 'bad' : ''); renderTick(); drainFx(); if (!$('#modal').hidden) renderFaiths(); }

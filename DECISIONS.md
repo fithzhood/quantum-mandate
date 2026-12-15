@@ -666,3 +666,11 @@ L'autore: "hai fatto anche le immagini?". Gli otto eventi delle fedi avevano ill
 - I prompt sono registrati in `tools/image-prompts.json`. `art-manifest.js` elenca di nuovo tutte le immagini presenti nella cartella.
 - **I morti di un bivio sono quelli promessi.** Custode: "il bivio prometteva circa 3.100 morti, la cronaca ne scrive 3.200". La stima dipende dalla salute della regione, che cambia nei giorni fra l'arrivo della carta e la scelta. Ora il conto si fissa il giorno in cui l'evento arriva, e vale anche per i rischi che scadono più tardi. Così il numero sulla carta è quello che finisce in cronaca.
 - **Lo stesso evento non torna troppo presto.** Custode: "due scismi identici in sei settimane, parola per parola, fanno sembrare le fedi un modulo da riempire". Lo stesso evento ora non torna, in nessuna fede, prima di 540 giorni, a meno che sia l'unico possibile. In vent'anni di prova lo stesso tipo è tornato al più presto dopo 544 giorni, su 39 eventi.
+
+## v78
+
+Tre segnalazioni di Custode.
+
+- **La carta del rischio dice anche la probabilità.** Due rischi rimandati sono scattati di fila nonostante la prevenzione, e la carta diceva solo che i morti erano dimezzati. Ora dice anche quanto era scesa la probabilità: «Con la prevenzione (Fame) la probabilità era del 6% invece che del 18%, e i morti sono stati la metà». La sfortuna resta possibile, ma si vede che il calcolo speso ha contato.
+- **Okafor non dice più «da stamattina».** La sua chiamata può arrivare settimane dopo la scoperta, quando la coda dei personaggi è piena. La frase ora regge comunque: «l’hanno scritto i giornali».
+- **Tutte le iniziative sulle fedi chiedono conferma.** Prima la chiedevano solo quelle rischiose (screditare, limitare il culto). «Sostieni le loro opere» costa 90 di calcolo e partiva al primo clic. Ora tutte chiedono il secondo clic, come la prevenzione.
