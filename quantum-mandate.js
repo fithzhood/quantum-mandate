@@ -1520,6 +1520,7 @@ function leaderRef(L) { return L ? { n: L.name, t: leaderTitle(L), g: L.g } : nu
 
 function leaderArrives(state, o, L, reason, quiet) {
   const C = CONFIG;
+  if (L.regime === 'theo' && !L.guideOf && typeof guideTakes === 'function' && !(state.regions[o].leader && state.regions[o].leader.uid === L.uid)) guideTakes(state, o, L);
   const r = state.regions[o];
   const prev = r.leader;
   const from = r.aiRule ? 'ai' : r.regime;
@@ -3794,7 +3795,11 @@ function sheetLeader(target) {
   if (r.aiRule) return '<div class="sheet-leader"><span class="portrait none" aria-hidden="true"></span><strong>' + esc(t('ally.ai')) + '</strong></div>';
   if (!L) return '';
   return '<div class="sheet-leader">' + portrait(L) + '<strong>' + esc(leaderLabel(leaderRef(L), false, true)) + '</strong>' +
-    '<span class="small muted">' + esc(r.puppet || L.puppet ? t('act.puppetTag') : persName(L.pers, L.g)) + '</span></div>';
+    '<span class="small muted">' + esc(r.puppet || L.puppet ? t('act.puppetTag') : persName(L.pers, L.g)) + '</span>' + guideTag(L) + '</div>';
+}
+function guideTag(L) {
+  const tr = L && L.guideOf && TRADITIONS.find(x => x.id === L.guideOf);
+  return tr ? '<span class="small">' + esc(t('guide.head', { faith: tx(tr.name) })) + '</span>' : '';
 }
 function persName(id, g) { const n = PERS[id].name; return lang === 'it' ? n.it[g] : n.en; }
 function portrait(L, cls) {
@@ -3845,7 +3850,7 @@ function leaderBlock(o) {
   const P = PERS[L.pers];
   const when = L.term ? t(L.regime === 'party' ? 'leader.term.party' : 'leader.term.demo', { date: fmtDate(L.term) }) : t('leader.life');
   return '<div class="leader' + (P.danger && !L.puppet ? ' danger' : '') + '">' + leaderHead(L, eyebrow) +
-    (L.puppet ? '' : '<p class="small">' + esc(tx(P.desc)) + '</p>') +
+    (L.puppet ? '' : '<p class="small">' + esc(tx(P.desc)) + '</p>') + (L.guideOf ? '<p class="small">' + guideTag(L).replace(/<\/?span[^>]*>/g, '') + '</p>' : '') +
     '<p class="small leader-fx">' + esc(leaderFx(L).join(' ')) + '</p>' +
     '<p class="note small">' + esc(t('leader.since', { date: fmtDate(L.since), n: leaderAge(game, L) })) + ' ' + esc(when) + '</p></div>';
 }
@@ -4926,7 +4931,7 @@ function renderFaiths() {
       const strong = REGION_IDS.filter(id => (faithOf(id)[tr.id] || 0) >= 0.3).sort((a, b) => (faithOf(b)[tr.id] * REGION[b].pop) - (faithOf(a)[tr.id] * REGION[a].pop));
       const pact = game.faithPact && game.faithPact[tr.id] > game.day;
       const uses = faithUses(game, tr.id), k = 1 / (1 + uses);
-      return '<section class="faith"><h3>' + esc(tx(tr.name)) + '</h3>' +
+      return '<section class="faith"><h3>' + esc(tx(tr.name)) + '</h3>' + (typeof guideHtml === 'function' ? guideHtml(game, tr.id) : '') +
         '<div class="bars">' + barRow('fs-' + tr.id, t('faiths.attitude')) + '</div>' +
         '<p class="small ' + (mood === 'hostile' ? 'warn' : mood === 'warm' ? 'good' : '') + '">' + esc(t('faiths.mood.' + mood)) + '. ' +
         esc(t('faiths.followers', { n: Math.round(faithFollowers(tr.id)).toLocaleString(loc) })) + '. ' +
@@ -5263,7 +5268,7 @@ function renderCard() {
     body.innerHTML = def.story ? storyCallHtml(game, ev, def) :
       artBlock(eventArt(def.id)) +
       '<div class="card-text"><p class="card-where">' + esc(where) + (def.good ? ' <span class="tag good-tag">' + esc(t('events.opportunity')) + '</span>' : '') + '</p>' +
-      '<h3>' + esc(tx(def.name)) + '</h3><p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
+      '<h3>' + esc(tx(def.name)) + '</h3>' + (def.faithEv && typeof guideHtml === 'function' ? guideHtml(game, ev && ev.faith || def.faithOf) : '') + '<p>' + esc(tx(def.text)) + '</p>' + lines.join('') +
       (ev ? (contest || def.id === 'cession' || !def.suggested.length ? '' : '<p class="small"><strong>' + esc(t('events.suggested')) + ':</strong> ' + esc(joinList(def.suggested.map(p => tx(POLICY[p].name)))) + '</p>' + cardOdds(ev)) +
         '<p class="small num" data-cardleft></p>' : '') +
       '<div class="foot-btns"><button class="btn" data-card-close>' + esc(t('events.close')) + '</button>' +

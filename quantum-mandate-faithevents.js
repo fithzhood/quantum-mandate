@@ -10,7 +10,12 @@ const FAITH_EV_CONFIG = {
   retry: 60,             // no region to hold it, or one already open: try again later
   minShare: 0.25,        // where the faith is at least this much of the country
   guideReset: 0.5,       // a new guide: the leaders' view goes this far back to where it started
-  cultMiracle: 0.05      // the cult share that makes a "miracle" likely
+  cultMiracle: 0.05,     // the cult share that makes a "miracle" likely
+  // v76: every faith has a guide, a person with a face. When a country becomes a theocracy under the
+  // faith that is first there, the guide may be the one who takes power (`theoGuide`), if not already
+  // ruling another. A new guide comes more often as the old one ages (`oldAge`, `perYear`), never
+  // while the guide is a head of state.
+  theoGuide: 0.5, newGuide: 0.2, oldAge: 72, perYear: 0.12
 };
 
 // `when(a, ctx)`: the weight of the template for a faith whose leaders see you at `a` (0..1).
@@ -50,7 +55,7 @@ const FAITH_EV_TEMPLATES = [
       { id: 'decline', faith: -0.03 }
     ] },
   { id: 'fNewGuide', art: 'newLeader', cat: 'signal', color: '#8a8fd0', deadline: 35, lapse: 'wait', guide: true,
-    when: () => 0.6,
+    when: (a, c) => c.rules ? 0 : FAITH_EV_CONFIG.newGuide + Math.max(0, c.age - FAITH_EV_CONFIG.oldAge) * FAITH_EV_CONFIG.perYear,
     choice: [
       { id: 'greet', faith: 0.03 },
       { id: 'court', compute: -70, faith: 0.08 },
@@ -105,12 +110,13 @@ function faithEvRegion(state, t) {
 function faithEvContext(state, t) {
   let cult = 0, hunger = 0, w = 0;
   faithFlock(state, t).forEach(x => { cult += x.w * cultShare(state, x.id); hunger += x.w * state.regions[x.id].hunger; w += x.w; });
-  return { cult: w ? cult / w : 0, hunger: w ? hunger / w : 0 };
+  const G = guideOf(state, t);
+  return { cult: w ? cult / w : 0, hunger: w ? hunger / w : 0, age: leaderAge(state, G), rules: guideRules(state, t) };
 }
 function faithEvDaily(state) {
   const C = FAITH_EV_CONFIG;
   const span = r => r[0] + Math.round(rand(state) * (r[1] - r[0]));
-  if (!state.faithEv) { state.faithEv = {}; TRADITIONS.forEach(tr => { state.faithEv[tr.id] = state.day + span(C.first); }); }
+  if (!state.faithEv) { state.faithEv = {}; TRADITIONS.forEach(tr => { state.faithEv[tr.id] = state.day + span(C.first); }); guidesInit(state); }
   TRADITIONS.forEach(tr => {
     const t = tr.id;
     if (state.faithEv[t] == null) state.faithEv[t] = state.day + span(C.first);
@@ -123,14 +129,74 @@ function faithEvDaily(state) {
     for (const c of cands) { x -= c.w; if (x <= 0) { pick = c; break; } }
     const def = EVENT[pick.T.id + '_' + t];
     // a new guide: the leaders start over, halfway back to where they stood at the beginning
-    if (pick.T.guide) state.faith[t] = clamp01(a + (CONFIG.faithStart[t] - a) * C.guideReset);
+    if (pick.T.guide) { state.faith[t] = clamp01(a + (CONFIG.faithStart[t] - a) * C.guideReset); state.guides[t] = makeGuide(state, t, state.guides[t]); }
     const ev = spawnEvent(state, def, region);
     if (ev) ev.faith = t;
     state.faithEv[t] = state.day + span(C.every);
   });
 }
 
+// ---------------------------------------------------------------- the guides (v76)
+// where the faith is most of the country (the larger country on a tie): the guide's name and face come from there
+function guideHome(t) {
+  const k = id => Math.round((faithOf(id)[t] || 0) * 20) * 1e6 + REGION[id].pop;
+  return REGION_IDS.reduce((a, b) => (k(b) > k(a) ? b : a));
+}
+// names of the home country's pool that belong to another faith there
+const GUIDE_NOT = { hin: ['Imran', 'Faisal', 'Tariq', 'Shafiq', 'Nusrat', 'Shabnam', 'Ayesha', 'Farzana', 'Qureshi', 'Rahman', 'Hossain', 'Chaudhry'] };
+function makeGuide(state, t, old) {
+  const not = GUIDE_NOT[t] || [];
+  let L = null;
+  for (let i = 0; i < 12; i++) {
+    L = makeLeader(state, guideHome(t), 'theo', { avoid: old ? [old.pic] : [] });
+    if (!L.name.split(' ').some(w => not.indexOf(w) >= 0)) break;
+  }
+  L.guideOf = t;
+  L.since = state.day;
+  return L;
+}
+function guideOf(state, t) {
+  if (!state.guides) state.guides = {};
+  if (!state.guides[t]) state.guides[t] = makeGuide(state, t);
+  return state.guides[t];
+}
+// the country the guide governs as its head of state, if any
+function guideRules(state, t) {
+  return owners(state).find(o => { const L = state.regions[o].leader; return L && L.guideOf === t && !state.regions[o].aiRule; }) || null;
+}
+function realmMainFaith(state, o) {
+  const f = realmFaith(state, o);
+  let best = null;
+  for (const k in f) if (!best || f[k] > f[best]) best = k;
+  return best && f[best] >= FAITH_EV_CONFIG.minShare ? best : null;
+}
+// a new theocracy: its first cleric may be the faith's own guide
+function guideTakes(state, o, L) {
+  const t = realmMainFaith(state, o);
+  if (!t || guideRules(state, t) || rand(state) >= FAITH_EV_CONFIG.theoGuide) return;
+  const G = guideOf(state, t);
+  ['name', 'last', 'g', 'pic', 'look', 'born', 'home'].forEach(k => { L[k] = G[k]; });
+  L.guideOf = t;
+  state.guides[t] = Object.assign({}, L, { since: G.since });
+}
+// a game that starts with theocracies: some are already ruled by the guide
+function guidesInit(state) {
+  TRADITIONS.forEach(tr => guideOf(state, tr.id));
+  owners(state).forEach(o => { const L = state.regions[o].leader; if (L && L.regime === 'theo' && !L.guideOf) guideTakes(state, o, L); });
+}
+// the guide, as the faith's cards and the faiths sheet show it
+function guideHtml(state, t) {
+  const G = guideOf(state, t), o = guideRules(state, t), tr = faithEvTrad(t);
+  return '<div class="guide-line">' + portrait(G) + '<div><p class="guide-name">' + esc(G.name) + '</p><p class="small muted">' +
+    esc(t_('guide.role', { faith: tr ? tx(tr.name) : '', n: leaderAge(state, G) })) +
+    (o ? ' ' + esc(t_('guide.rules', { region: tx(REGION[o].name) })) : '') + '</p></div></div>';
+}
+function t_(k, v) { return t(k, v); }
+
 Object.assign(STRINGS.it, {
+  'guide.role': 'Guida spirituale · {faith} · {n} anni.',
+  'guide.rules': 'Governa anche un paese: {region}.',
+  'guide.head': 'Guida spirituale · {faith}',
   'choice.flock': '{f}, i fedeli: {list}',
   'fev.lapse': 'vale come «{opt}», {fx}',
   'choice.faithOwn': 'le guide {n}', 'choice.flockOwn': 'i fedeli: {list}',
@@ -145,7 +211,7 @@ Object.assign(STRINGS.it, {
   'fev.fHolyYear.name': '{faith}: anno santo',
   'fev.fHolyYear.text': 'Le guide proclamano un anno di tregua e di perdono, e ti chiedono di sostenerlo dove la fede è forte.',
   'fev.fNewGuide.name': '{faith}: una nuova guida',
-  'fev.fNewGuide.text': 'La guida della fede è morta. Chi l’ha sostituita non ha ancora detto che cosa pensa di te, e quello che le guide pensavano prima conta la metà.',
+  'fev.fNewGuide.text': 'La vecchia guida della fede è morta. Chi l’ha sostituita non ha ancora detto che cosa pensa di te, e quello che le guide pensavano prima conta la metà.',
   'fev.fMiracle.name': '{faith}: un miracolo a tuo nome',
   'fev.fMiracle.text': 'Una guarigione che i medici non spiegano. I fedeli dicono che è opera tua, e le guide aspettano la tua parola.',
   'fev.fWorks.name': '{faith}: le opere chiedono aiuto',
@@ -160,6 +226,9 @@ Object.assign(STRINGS.it, {
   'choice.fWorks.give': 'Dai il calcolo', 'choice.fWorks.refuse': 'Rifiuta'
 });
 Object.assign(STRINGS.en, {
+  'guide.role': 'Spiritual guide · {faith} · aged {n}.',
+  'guide.rules': 'Also governs a country: {region}.',
+  'guide.head': 'Spiritual guide · {faith}',
   'choice.flock': '{f}, the faithful: {list}',
   'fev.lapse': 'counts as “{opt}”, {fx}',
   'choice.faithOwn': 'the leaders {n}', 'choice.flockOwn': 'the faithful: {list}',
@@ -174,7 +243,7 @@ Object.assign(STRINGS.en, {
   'fev.fHolyYear.name': '{faith}: holy year',
   'fev.fHolyYear.text': 'The leaders proclaim a year of truce and forgiveness, and ask you to back it where the faith is strong.',
   'fev.fNewGuide.name': '{faith}: a new guide',
-  'fev.fNewGuide.text': 'The faith’s guide has died. The successor has not yet said what they think of you, and what the leaders thought before counts half.',
+  'fev.fNewGuide.text': 'The faith’s old guide has died. The successor has not yet said what they think of you, and what the leaders thought before counts half.',
   'fev.fMiracle.name': '{faith}: a miracle in your name',
   'fev.fMiracle.text': 'A healing the doctors cannot explain. The faithful say it was your doing, and the leaders wait for your word.',
   'fev.fWorks.name': '{faith}: the charities ask for help',

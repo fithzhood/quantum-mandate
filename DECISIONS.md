@@ -646,3 +646,13 @@ L'autore: "ho l'impressione che le religioni siano troppo silenziose, dovrebbero
 - **«Accetta il governo» non è un ordine.** La cronaca scriveva "ordine eseguito, Accetta il governo" accanto alla riga giusta: adesso resta solo "il governo è tuo". Il foglio non mostra più le modalità e la spiegazione degli ordini ("Se rifiutano, dovrai scegliere se punire..."), che qui non c'entravano.
 - **Il generale sa se ti hanno scoperto.** Dopo un'elezione truccata andata male, Montalvo diceva "elezioni andate esattamente come volevi tu". Ora, se la mossa è stata scoperta, dice "ho letto i giornali. Ci hai provato con le elezioni, e ti hanno visto. Io non mi sarei fatto beccare". Lo stesso vale per fantoccio e incidente.
 - **Un'inchiesta su di te chiusa d'imperio è un insabbiamento.** Custode: "chiudere con la forza un'inchiesta parlamentare SU DI ME mi costa meno di niente e mi fa pure guadagnare fiducia". Chiusa con un'imposizione, l'inchiesta non dà più la fiducia della crisi risolta: costa 6 di fiducia e 4 di odio nel paese, e un po' di fiducia nel mondo. La cronaca dice "Nessuno ci crede: sembra un insabbiamento". Con un consiglio o un ordine si chiude come prima.
+
+## v76: le guide religiose, che possono anche governare
+
+L'autore: "servirebbero pure dei leader religiosi (che potrebbero contemporaneamente essere teocrati)".
+
+- **Ogni fede ha una guida** con nome, volto ed età. Viene dal paese dove la fede è la quota più alta, il più popoloso a parità: Brasile per il cristianesimo, Nord Africa per l'islam, Asia meridionale per l'induismo, Giappone e Corea per il buddhismo. Nel mondo inventato vale la stessa regola, sulle fedi inventate. I ritratti sono quelli da religioso già presenti nei fogli dei capi di stato. La guida indù non prende nomi musulmani dal vocabolario dell'Asia meridionale.
+- **La guida compare** sulle carte degli eventi della sua fede, sotto il titolo, e nella scheda delle fedi.
+- **Guida e teocrate.** Quando un paese diventa teocrazia sotto la fede che vi è prima, una volta su due il nuovo capo è la guida in persona, se non governa già un altro paese. Lo stesso vale per le teocrazie di inizio partita. In quel caso la carta dice "Governa anche un paese", e il riquadro del capo e il foglio delle azioni dicono "Guida spirituale · Islam".
+- **La nuova guida** arriva più spesso quando quella vecchia invecchia: dopo i 72 anni la probabilità sale del 12% l'anno. Non arriva mai mentre la guida è capo di stato, perché la sua morte toccherebbe anche quel paese. In vent'anni di prova ogni fede ha avuto da una a tre guide.
+- Le illustrazioni degli otto eventi delle fedi sono ancora prese da eventi simili.

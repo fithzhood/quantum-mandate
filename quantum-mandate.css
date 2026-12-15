@@ -645,3 +645,9 @@ details.fold .traits { margin-top: 6px; }
 .policy.offer .pname { color: #bfe9f7; font-weight: 600; }
 .policy.offer[aria-checked="true"] { background: #1b3c4b; }
 .tag.offer { background: #0f4a5e; color: #9fe6ff; }
+
+/* v76: a faith's guide, on its cards and on the faiths sheet */
+.guide-line { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; }
+.guide-line .portrait { width: 60px; height: 60px; }
+.guide-line p { margin: 0; }
+.guide-name { font-weight: 600; }
