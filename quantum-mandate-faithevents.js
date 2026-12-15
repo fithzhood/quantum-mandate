@@ -15,7 +15,10 @@ const FAITH_EV_CONFIG = {
   // faith that is first there, the guide may be the one who takes power (`theoGuide`), if not already
   // ruling another. A new guide comes more often as the old one ages (`oldAge`, `perYear`), never
   // while the guide is a head of state.
-  theoGuide: 0.5, newGuide: 0.2, oldAge: 72, perYear: 0.12
+  theoGuide: 0.5, newGuide: 0.2, oldAge: 72, perYear: 0.12,
+  // v77: the same event does not come back, in any faith, for this many days (Custode: "due scismi
+  // identici in sei settimane, parola per parola, fanno sembrare le fedi un modulo da riempire")
+  rest: 540
 };
 
 // `when(a, ctx)`: the weight of the template for a faith whose leaders see you at `a` (0..1).
@@ -87,7 +90,7 @@ FAITH_EV_TEMPLATES.forEach(T => {
       get it() { const f = faithEvTrad(t); return STRINGS.it[k].replace('{faith}', f ? f.name.it : ''); },
       get en() { const f = faithEvTrad(t); return STRINGS.en[k].replace('{faith}', f ? f.name.en : ''); }
     });
-    const def = { id: id, faithEv: T.id, faithOf: t, art: T.art, cat: T.cat, color: T.color, deadline: T.deadline, good: !!T.good,
+    const def = { id: id, faithEv: T.id, faithOf: t, art: T.id, cat: T.cat, color: T.color, deadline: T.deadline, good: !!T.good,
       manual: true, fork: true, suggested: [], lapse: T.lapse, weight: { base: 0 }, choice: T.choice,
       name: named('fev.' + T.id + '.name'), text: named('fev.' + T.id + '.text') };
     EVENTS.push(def);
@@ -124,14 +127,17 @@ function faithEvDaily(state) {
     const region = faithEvRegion(state, t);
     if (!region || state.events.some(e => e.faith === t && EVENT[e.eventId] && EVENT[e.eventId].faithEv)) { state.faithEv[t] = state.day + C.retry; return; }
     const a = state.faith[t], ctx = faithEvContext(state, t);
-    const cands = FAITH_EV_TEMPLATES.map(T => ({ T: T, w: Math.max(0, T.when(a, ctx)) })).filter(x => x.w > 0);
+    if (!state.faithEvLast) state.faithEvLast = {};
+    const all = FAITH_EV_TEMPLATES.map(T => ({ T: T, w: Math.max(0, T.when(a, ctx)) })).filter(x => x.w > 0);
+    const rested = all.filter(x => !(state.faithEvLast[x.T.id] != null && state.day - state.faithEvLast[x.T.id] < C.rest));
+    const cands = rested.length ? rested : all;
     let x = rand(state) * cands.reduce((s, c) => s + c.w, 0), pick = cands[cands.length - 1];
     for (const c of cands) { x -= c.w; if (x <= 0) { pick = c; break; } }
     const def = EVENT[pick.T.id + '_' + t];
     // a new guide: the leaders start over, halfway back to where they stood at the beginning
     if (pick.T.guide) { state.faith[t] = clamp01(a + (CONFIG.faithStart[t] - a) * C.guideReset); state.guides[t] = makeGuide(state, t, state.guides[t]); }
     const ev = spawnEvent(state, def, region);
-    if (ev) ev.faith = t;
+    if (ev) { ev.faith = t; state.faithEvLast[pick.T.id] = state.day; }
     state.faithEv[t] = state.day + span(C.every);
   });
 }

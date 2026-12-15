@@ -656,3 +656,13 @@ L'autore: "servirebbero pure dei leader religiosi (che potrebbero contemporaneam
 - **Guida e teocrate.** Quando un paese diventa teocrazia sotto la fede che vi è prima, una volta su due il nuovo capo è la guida in persona, se non governa già un altro paese. Lo stesso vale per le teocrazie di inizio partita. In quel caso la carta dice "Governa anche un paese", e il riquadro del capo e il foglio delle azioni dicono "Guida spirituale · Islam".
 - **La nuova guida** arriva più spesso quando quella vecchia invecchia: dopo i 72 anni la probabilità sale del 12% l'anno. Non arriva mai mentre la guida è capo di stato, perché la sua morte toccherebbe anche quel paese. In vent'anni di prova ogni fede ha avuto da una a tre guide.
 - Le illustrazioni degli otto eventi delle fedi sono ancora prese da eventi simili.
+
+## v77: le illustrazioni degli eventi delle fedi
+
+L'autore: "hai fatto anche le immagini?". Gli otto eventi delle fedi avevano illustrazioni prese da eventi simili. Ora ognuno ha la sua: concilio, pellegrinaggio, scisma, boicottaggio, anno santo, nuova guida, miracolo, opere.
+
+- Sono generate con Gemini nel pannello del browser, in una sola conversazione, con la tavolozza delle altre (ardesia, antracite, verde acqua spento, pochi accenti ambra, figure piccole senza volto). Gli originali sono in `tools/art-src`; nel gioco sono webp larghi 1024 px, 614 KB in tutto.
+- I luoghi di culto sono generici, senza simboli di una fede precisa: le stesse carte servono a quattro fedi, e nel mondo inventato a quattro fedi inventate.
+- I prompt sono registrati in `tools/image-prompts.json`. `art-manifest.js` elenca di nuovo tutte le immagini presenti nella cartella.
+- **I morti di un bivio sono quelli promessi.** Custode: "il bivio prometteva circa 3.100 morti, la cronaca ne scrive 3.200". La stima dipende dalla salute della regione, che cambia nei giorni fra l'arrivo della carta e la scelta. Ora il conto si fissa il giorno in cui l'evento arriva, e vale anche per i rischi che scadono più tardi. Così il numero sulla carta è quello che finisce in cronaca.
+- **Lo stesso evento non torna troppo presto.** Custode: "due scismi identici in sei settimane, parola per parola, fanno sembrare le fedi un modulo da riempire". Lo stesso evento ora non torna, in nessuna fede, prima di 540 giorni, a meno che sia l'unico possibile. In vent'anni di prova lo stesso tipo è tornato al più presto dopo 544 giorni, su 39 eventi.

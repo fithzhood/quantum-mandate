@@ -234,11 +234,13 @@ function researchNext(state, line) {
   (state.tech || []).forEach(x => { made[x.id] = 1; });
   return DISCOVERIES.find(d => !made[d.id] && researchLine(d) === line) || null;
 }
-function deathsFor(state, regionId, spec) {
+// v77: a fork's toll is fixed the day the event comes, so the number on the card is the number in
+// the chronicle (Custode: "il bivio prometteva circa 3.100 morti, la cronaca ne scrive 3.200")
+function frailOf(state, regionId) { const C = CONFIG.deaths; return clamp(C.frailBase - state.regions[regionId].health, C.frailMin, C.frailMax); }
+function deathsFor(state, regionId, spec, fixed) {
   const out = { y: 0, a: 0, o: 0, n: 0 };
   if (!spec || !state.regions[regionId]) return out;
-  const C = CONFIG.deaths;
-  const frail = clamp(C.frailBase - state.regions[regionId].health, C.frailMin, C.frailMax);
+  const frail = fixed != null ? fixed : frailOf(state, regionId);
   const n = spec.rate * REGION[regionId].pop * frail * hitMult(regionId);
   const age = AGE[regionId];
   for (const c in spec.mix) {
@@ -264,7 +266,7 @@ function riskDaily(state) {
     const pv = riskPrevented(state, k.regionId, k.why), P = CHOICE_CONFIG.prevent;
     if (rand(state) < k.p * (pv ? P.weight : 1)) {
       if (k.here) applyDeltas(state, k.regionId, k.here, 1, true);
-      const d = deathsFor(state, k.regionId, k.deaths);
+      const d = deathsFor(state, k.regionId, k.deaths, k.frail);
       if (pv) { d.y *= P.deaths; d.a *= P.deaths; d.o *= P.deaths; d.n *= P.deaths; }
       if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, k.regionId, d.n); }
       log(state, 'feed.risk.' + k.why, { region: k.regionId, dead: Math.round(d.n) }, 'bad');
@@ -289,9 +291,9 @@ function applyOption(state, ev, opt) {
   if (opt.precedent) state.precedent = clamp01(state.precedent + opt.precedent);
   if (opt.faith) { const f = ev.faith || mainFaith(id); if (f && state.faith[f] != null) bumpFaith(state, f, opt.faith); }
   if (opt.flock && ev.faith && typeof faithFlockApply === 'function') faithFlockApply(state, ev.faith, opt.flock);
-  if (opt.deaths) { const d = deathsFor(state, id, opt.deaths); if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, id, d.n); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
+  if (opt.deaths) { const d = deathsFor(state, id, opt.deaths, ev.frail); if (d.n >= 1) { tallyDeaths(state, d); if (typeof griefAdd === 'function') griefAdd(state, id, d.n); log(state, 'feed.choiceDeaths', { region: id, event: ev.eventId, dead: Math.round(d.n) }, 'bad'); } }
   if (opt.gdp && typeof gdpStart === 'function') realmOf(state, o).forEach(x => { const r = state.regions[x]; if (!isFinite(r.gdp)) r.gdp = gdpStart(x); r.gdp *= 1 + opt.gdp; });
-  if (opt.risk) { if (!state.risks) state.risks = []; state.risks.push({ day: state.day + opt.risk.delay, made: state.day, regionId: id, eventId: ev.eventId, p: opt.risk.p, why: opt.risk.why, deaths: opt.risk.deaths, here: opt.risk.here || null }); }
+  if (opt.risk) { if (!state.risks) state.risks = []; state.risks.push({ day: state.day + opt.risk.delay, made: state.day, regionId: id, eventId: ev.eventId, p: opt.risk.p, why: opt.risk.why, deaths: opt.risk.deaths, here: opt.risk.here || null, frail: ev.frail }); }
   if (opt.later) {
     const L = opt.later;
     const ids = L.everywhere ? REGION_IDS : [id];
@@ -384,11 +386,11 @@ function optionFx(state, ev, opt) {
   if (opt.coup) fx.push(t('choice.coup'));
   if (opt.archives) fx.push(t('choice.archives'));
   if (opt.leaderTrust) fx.push(t('choice.grateful'));
-  const d = opt.deaths ? deathsFor(state, ev.regionId, opt.deaths) : null;
+  const d = opt.deaths ? deathsFor(state, ev.regionId, opt.deaths, ev.frail) : null;
   if (d && d.n >= 1) fx.push(t('choice.deaths', { n: fmtDeaths(d.n) }));
   if (opt.gdp) fx.push(t('choice.gdp', { n: fmtSigned(opt.gdp) }));
   if (opt.risk) {
-    const k = opt.risk, kd = deathsFor(state, ev.regionId, k.deaths), kl = [], P = CHOICE_CONFIG.prevent;
+    const k = opt.risk, kd = deathsFor(state, ev.regionId, k.deaths, ev.frail), kl = [], P = CHOICE_CONFIG.prevent;
     const pv = riskPrevented(state, ev.regionId, k.why, state.day + k.delay);
     if (k.here) kl.push(joinList(deltaList(k.here)));
     if (kd.n >= 1) kl.push(t('choice.deaths', { n: fmtDeaths(kd.n * (pv ? P.deaths : 1)) }));
@@ -398,7 +400,7 @@ function optionFx(state, ev, opt) {
   if (opt.later && dl(opt.later.everywhere || opt.later.here).length) fx.push(t('choice.later', { d: opt.later.delay, list: joinList(deltaList(opt.later.everywhere || opt.later.here)), w: opt.later.everywhere ? t('choice.everywhere') : where }));
   if (opt.gamble) {
     const g = opt.gamble.then;
-    const gd = g.deaths ? deathsFor(state, ev.regionId, g.deaths) : null;
+    const gd = g.deaths ? deathsFor(state, ev.regionId, g.deaths, ev.frail) : null;
     const gl = [];
     if (g.here) gl.push(joinList(deltaList(g.here)));
     if (g.world) gl.push(t('card.outWorld', { list: joinList(deltaList(g.world)) }));

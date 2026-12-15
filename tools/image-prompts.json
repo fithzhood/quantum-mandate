@@ -356,6 +356,46 @@
     {
       "id": "event-civilWar",
       "subject": "A city split by a river at dusk, seen from a hill: smoke rising from several districts on both banks, a broken bridge in the middle, a dark data centre with its cyan lights out on one side, tiny faceless silhouettes behind barricades on both banks. Sombre, no gore."
+    },
+    {
+      "id": "event-fCouncil",
+      "subject": "A round council chamber of dark stone and old wood under a shallow dome, a ring of small faceless robed elders seated around a wide circular table, one empty chair at the table with a small tablet glowing soft cyan placed on it, warm amber lamps.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
+    },
+    {
+      "id": "event-fPilgrimage",
+      "subject": "An immense river of small faceless pilgrims in pale robes crossing a wide dry plain at dawn toward a distant domed sanctuary, tent camps and water tanks along the route, a thin line of small cyan guidance lights marking the path.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
+    },
+    {
+      "id": "event-fSchism",
+      "subject": "A grand hall of worship split down the middle by a widening crack in the stone floor, two crowds of small faceless figures standing apart on either side, one side lit by a cool cyan glow, the other by warm amber candlelight.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
+    },
+    {
+      "id": "event-fBoycott",
+      "subject": "The steps of a large generic place of worship at dusk, small faceless faithful leaving their phones and cards in a growing pile on the steps, the screens on the surrounding buildings switched off and dark, a robed figure watching from the open doors.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
+    },
+    {
+      "id": "event-fHolyYear",
+      "subject": "A wide square in front of a great sanctuary at golden hour, its tall doors open, crowds of small faceless figures embracing, a few soldiers laying their rifles down on the steps, plain white cloth banners with nothing written on them, warm lanterns.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
+    },
+    {
+      "id": "event-fNewGuide",
+      "subject": "A vast silent crowd of small faceless figures in a square at night, all looking up at a lit balcony of an old sanctuary where a single small robed silhouette has just appeared, a thin column of white smoke rising into the dark sky.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
+    },
+    {
+      "id": "event-fMiracle",
+      "subject": "A hospital ward at night, a small faceless patient sitting up in bed beside a medical screen glowing soft cyan, kneeling relatives, and many small candles and flowers placed by the faithful around the screen as if it were a shrine.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
+    },
+    {
+      "id": "event-fWorks",
+      "subject": "A crowded charity kitchen inside an old stone hall of worship, long wooden tables, small faceless volunteers in aprons serving a long queue of people, empty food crates stacked by the wall, one volunteer checking a tablet glowing soft cyan.",
+      "note": "v77, generata con Gemini nel browser (Nano Banana 2): luoghi di culto generici, senza simboli di una fede"
     }
   ]
 }

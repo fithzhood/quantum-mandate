@@ -1046,6 +1046,7 @@ function spawnEvent(state, def, regionId) {
   const ev = { uid: state.nextUid++, eventId: def.id, regionId: regionId, start: state.day, deadline: state.day + def.deadline + teamsExtraDays(state, regionId, def) };
   if (def.unique) { choiceInit(state); state.uniques.push(def.id); }
   if (def.faithHit || def.faithGain) ev.faith = mainFaith(regionId);
+  if (def.choice && typeof frailOf === 'function') ev.frail = frailOf(state, regionId);
   state.events.push(ev);
   log(state, 'feed.event', { region: regionId, event: def.id, uid: ev.uid }, def.good ? 'good' : 'event');
   emit(state, { type: 'event', uid: ev.uid, eventId: def.id, regionId: regionId });
